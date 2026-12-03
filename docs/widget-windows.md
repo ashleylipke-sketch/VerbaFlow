@@ -2,7 +2,15 @@
 
 Built 2026-10-23 at the owner's request (desktop Outlook, Word, Teams…). **Owner confirmed it works on real Azure in desktop Outlook and WhatsApp (2026-10-23)**, with Microsoft sign-in and a spoken correction. The first build crashed at start (fixed). Not yet tried: Word, Teams, Fix grammar, replacing selected text, password boxes. If it stops at start, it shows a message and writes the detail to `%LOCALAPPDATA%\VerbaFlow\Widget\widget-errors.txt`.
 
-## Install (once per computer; again to update)
+## Install from a download (for anyone, no VerbaFlow code or .NET needed)
+1. Download **VerbaFlow-Widget-Windows.exe** from the VerbaFlow repository's Releases page (**VerbaFlow Widget for Windows (newest)**). It is built by the GitHub workflow **Windows Widget** on every change to the Widget.
+2. Open it. Windows may say it protected the computer (the file has no publisher signature yet): click **More info**, then **Run anyway**.
+3. It asks to install, copies itself to `%LOCALAPPDATA%\VerbaFlow\Widget\app` (no administrator rights), adds **VerbaFlow Widget** to the Start menu and starts. The downloaded file can then be deleted. Opening a newer download the same way updates it.
+4. In the settings that open, type the VerbaFlow address you were given (it must be reachable from that computer: `http://localhost:5044` only works on the computer running VerbaFlow), then sign in.
+
+To remove it: right-click the icon › **Quit the Widget**, then delete the folder `%LOCALAPPDATA%\VerbaFlow\Widget` and the Start menu entry.
+
+## Install from the code (owner's computer; again to update)
 1. Microsoft sign-in only: add the `http://localhost` redirect once (`entra-sign-in-setup.md`, step 9).
 2. In the VerbaFlow folder, double-click **`widget-windows.cmd`** (or run it from a Command Prompt). It builds the Widget into `%LOCALAPPDATA%\VerbaFlow\Widget\app`, adds **VerbaFlow Widget** to the Start menu and starts it. It needs the .NET 10 SDK (already there for VerbaFlow).
 3. The settings window opens the first time: check the VerbaFlow address (`http://localhost:5044` on the owner's computer; VerbaFlow must be running), **Save and check**, then **Sign in with Microsoft** (the browser opens Microsoft's page), choose the language, and tick **Start the Widget when I sign in to Windows** if wanted.

@@ -1,0 +1,41 @@
+# Builds the VerbaFlow Widget for Windows as one self-contained file (no .NET or VerbaFlow code needed on the computer) and,
+# from main, puts "VerbaFlow-Widget-Windows.exe" on the Releases page as windows-latest. Opening the file installs the
+# Widget for that person (see SelfInstall.cs). Setup steps: docs/widget-windows.md
+name: Windows Widget
+on:
+  push:
+    paths: ['widget/windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build the single file
+        run: |
+          dotnet publish widget/windows/VerbaFlow.Widget/VerbaFlow.Widget.csproj -c Release -r win-x64 --self-contained true \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true \
+            -p:DebugType=none -p:Version=0.2.${GITHUB_RUN_NUMBER} -o out -nologo
+          mv out/VerbaFlowWidget.exe VerbaFlow-Widget-Windows.exe
+          ls -la VerbaFlow-Widget-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VerbaFlow-Widget-Windows
+          path: VerbaFlow-Widget-Windows.exe
+      - name: Put it on the Releases page
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete windows-latest --yes --cleanup-tag || true
+          gh release create windows-latest VerbaFlow-Widget-Windows.exe --prerelease --target "$GITHUB_SHA" \
+            --title "VerbaFlow Widget for Windows (newest)" \
+            --notes "Build ${GITHUB_RUN_NUMBER}. Download VerbaFlow-Widget-Windows.exe and open it: it installs the Widget for you (no administrator rights needed) and adds it to the Start menu. Windows may warn that it is from an unknown publisher: click More info, then Run anyway. Setup steps: docs/widget-windows.md"

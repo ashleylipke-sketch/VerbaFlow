@@ -13,7 +13,7 @@ export default function Support() {
   return (
     <div className="card">
       <h2>Support: error log</h2>
-      <p className="note">Technical detail for failures, filed under the reference code the customer was shown. Customers and their administrators cannot see this page, or the items you are looking up.</p>
+      <p className="note">Technical detail for failures, filed under the reference code the customer was shown. Only VerbaFlow support and the people named in the Support:ErrorViewers setting can see this page; other customers and their administrators cannot.</p>
       <div className="actions" style={{ margin: '12px 0' }}>
         <input value={ref} onChange={e => setRef(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(ref)} placeholder="Reference, e.g. VF-7K2Q9M" style={{ minWidth: 260 }} />
         <button className="primary" onClick={() => load(ref)}>Find</button>

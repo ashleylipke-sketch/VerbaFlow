@@ -56,7 +56,7 @@ export type NotificationList = { unread: number; items: NotificationRow[] };
 export type NotificationSettings = { hasEmail: boolean; email: string | null; emailReal: boolean; groups: { key: string; label: string; email: boolean }[] };
 export type BulkResult = { id: string; name: string; done: boolean; problem: string | null };
 export type UserView = { id: string; name: string; email: string; isAdmin: boolean; isSupport: boolean; runsDepartment?: boolean; departments?: string[]; individual?: boolean;
-  organisation?: string | null; severalOrganisations?: boolean };
+  organisation?: string | null; severalOrganisations?: boolean; seesSupportErrors?: boolean };
 export type OrganisationRow = { id: string; name: string; tenantId: string | null; first: boolean; people: number; admins: number; plan: string; createdAt: string | null };
 export type SupportError = { id: string; reference: string; area: string; kind: string; itemId: string | null; detail: string; at: string };
 export type AuditEvent = { seq: number; at: string; actorId: string | null; capacity: string; type: string; details: string; hash: string };

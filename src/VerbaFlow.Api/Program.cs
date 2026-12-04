@@ -264,6 +264,8 @@ if (!string.Equals(builder.Configuration["Meet:Worker"], "false", StringComparis
 builder.Services.AddDataProtection().SetApplicationName("VerbaFlow")
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDir, "keys", "sign-in")));
 var signIn = SignInOptions.From(builder.Configuration, builder.Environment);
+var supportAccess = SupportAccess.From(builder.Configuration);
+builder.Services.AddSingleton(supportAccess);
 signIn.AddTo(builder.Services);
 builder.Services.AddSingleton<WidgetLinks>();
 // Outlook.com and Gmail drafts, made with a mail permission the person's own browser gets (personal Microsoft accounts, Google).
@@ -331,6 +333,7 @@ if (pdfSigner is not null)
 else if (signingProblem is not null)
     app.Logger.LogWarning("Signing: off, the certificate could not be loaded: {Problem}", signingProblem);
 else app.Logger.LogInformation("Signing: off (Signing:Enabled=false)");
+app.Logger.LogInformation("Support errors page: VerbaFlow support users{More}", supportAccess.Count == 0 ? "" : $", and {supportAccess.Count} named people of this organisation (Support:ErrorViewers)");
 if (signIn.PersonalAccounts || signIn.Google)
     app.Logger.LogInformation("Own drafts: Email… can put the file in " + (signIn.PersonalAccounts ? "Outlook.com drafts (personal Microsoft accounts)" : "")
         + (signIn.PersonalAccounts && signIn.Google ? " and " : "") + (signIn.Google ? "Gmail drafts (anyone with Gmail)" : ""));

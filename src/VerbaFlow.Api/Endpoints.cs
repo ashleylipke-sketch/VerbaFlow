@@ -82,8 +82,9 @@ public static class Endpoints
 
     public static void MapMeetingEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGet("/me", async (HttpContext h, OrganisationService orgs) => h.Current() is var u ? new
+        api.MapGet("/me", async (HttpContext h, OrganisationService orgs, SupportAccess support) => h.Current() is var u ? new
         {
+            SeesSupportErrors = support.SeesErrors(u),
             u.Id, u.Name, u.Email, u.IsAdmin, u.Grants, u.Department, u.IsSupport, u.EntraObjectId, u.GroupIds, u.Individual,
             RunsDepartment = u.Leads.Count > 0, // a department admin: they see the Workload page for their departments
             // The organisation's name, shown in the header once there are several organisations.
@@ -122,9 +123,9 @@ public static class Endpoints
             }),
         });
         // Technical error detail for VerbaFlow support and developers only. Customers, including their administrators, are refused.
-        api.MapGet("/support/errors", async (HttpContext h, Stores stores, string? reference) =>
+        api.MapGet("/support/errors", async (HttpContext h, Stores stores, SupportAccess support, string? reference) =>
         {
-            if (!h.Current().IsSupport) throw new ForbiddenException("This is only available to VerbaFlow support.");
+            if (!support.SeesErrors(h.Current())) throw new ForbiddenException("This is only available to VerbaFlow support.");
             var all = await stores.SupportErrors.ListAsync();
             return all.Where(e => reference is null || string.Equals(e.Reference, reference, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(e => e.At).Take(200).ToList();

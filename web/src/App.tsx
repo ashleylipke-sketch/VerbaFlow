@@ -97,7 +97,7 @@ export default function App() {
           <a href="#/" className={path === '/' || path === '/record' || path === '/import' || path === '/meet' ? 'on' : ''}>Meeting</a>
           <a href="#/widget" className={path === '/widget' ? 'on' : ''}>Widget</a>
           <a href="#/search" className={path.startsWith('/search') ? 'on' : ''}>Search</a>
-          {me && <MoreMenu path={path} admin={!!admin} support={!!support} lead={!!me?.runsDepartment} individual={!!me?.individual} />}
+          {me && <MoreMenu path={path} admin={!!admin} support={!!support} errors={!!me?.seesSupportErrors} lead={!!me?.runsDepartment} individual={!!me?.individual} />}
         </nav>
         {me && <Bell path={path} />}
         <span className="note signin">
@@ -180,7 +180,7 @@ export default function App() {
 
 /** Settings and admin pages, folded into one list so the header shows only the five main pages.
  *  Each person sees only what they may change: everyone their own sign-off (and the departments, to see who runs theirs), admins the rest. */
-function MoreMenu({ path, admin, support, lead, individual }: { path: string; admin: boolean; support: boolean; lead: boolean; individual: boolean }) {
+function MoreMenu({ path, admin, support, errors, lead, individual }: { path: string; admin: boolean; support: boolean; errors: boolean; lead: boolean; individual: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => setOpen(false), [path]);
@@ -202,7 +202,8 @@ function MoreMenu({ path, admin, support, lead, individual }: { path: string; ad
       ['/email', 'Email'], ['/plan', 'Plan'],
     ] as [string, string][] : []),
     ...(support && !admin ? [['/plan', 'Plan'] as [string, string]] : []),
-    ...(support ? [['/organisations', 'Organisations'] as [string, string], ['/support', 'Support: errors'] as [string, string]] : []),
+    ...(support ? [['/organisations', 'Organisations'] as [string, string]] : []),
+    ...(support || errors ? [['/support', 'Support: errors'] as [string, string]] : []),
   ];
   if (!support || admin) pages.push(['/voice', 'Your voice']);
   pages.push(['/reading', 'Reading support']);

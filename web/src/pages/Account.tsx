@@ -27,6 +27,7 @@ export default function AccountPage() {
       </table>
       <p className="note">Your name and email address come from the account you signed in with. To change them, change them there and sign in again.
         {a.individual ? <> Your plan and minutes are on <a href="#/plan">Your plan</a>.</> : null}</p>
+      <p className="note">Text easier to read, read out loud, or in simpler words: see <a href="#/reading">Reading support</a>.</p>
     </div>
   );
 }

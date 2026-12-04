@@ -39,6 +39,7 @@ public sealed class AccountService(Stores stores, MeetingService meetings, Voice
         var deleted = await meetings.DeleteAllOwnedByAsync(actor, user.Id,
             "Personal account removed by VerbaFlow support: its email address signs in another way.");
         var voiceRemoved = voices is not null && await voices.RemoveForAsync(user.Id);
+        await ReadingSupportService.RemoveForAsync(stores, user.Id);
         await stores.Users.DeleteAsync(user.Id);
         await stores.Audit.AppendAsync(actor.Id, "support", "platform", null, "user.personal_removed",
             AuditChain.Details(("account", user.Id), ("signedInWith", SignInWays.Of(user)), ("recordingsDeleted", deleted), ("savedVoiceRemoved", voiceRemoved ? true : null)));

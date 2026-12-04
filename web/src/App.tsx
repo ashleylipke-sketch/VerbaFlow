@@ -3,6 +3,9 @@ import { api, type UserView } from './api';
 import EmailSignIn from './EmailSignIn';
 import { getTestUser, microsoftName, setTestUser, showGoogleButton, signedIn, signInInfo, signInProblem, signInWithMicrosoft, signOut } from './auth';
 import { setIndividual } from './whoami';
+import { forgetReading, loadReading } from './reading';
+import { ReadAloudBar, ReadingRuler, SelectionReader } from './ReadAloud';
+import ReadingPage from './pages/Reading';
 import Dashboard from './pages/Dashboard';
 import Record from './pages/Record';
 import Dictate from './pages/Dictate';
@@ -63,7 +66,8 @@ export default function App() {
   }, []);
   useEffect(() => {
     setMe(null);
-    if (way) api.me().then(m => { setIndividual(!!m.individual); setMe(m); }).catch(e => { setProblem(e.message); });
+    forgetReading();
+    if (way) api.me().then(m => { setIndividual(!!m.individual); setMe(m); loadReading(); }).catch(e => { setProblem(e.message); });
   }, [way, getTestUser()]);
   const key = (u: UserView) => u.email.split('@')[0];
   const pickTest = (u: string) => { setTestUser(u); setProblem(''); setWay(signedIn()); };
@@ -151,6 +155,7 @@ export default function App() {
           : path === '/email' ? <EmailServicePage />
           : path === '/notifications' ? <NotificationsPage />
           : path === '/account' ? <AccountPage />
+          : path === '/reading' ? <ReadingPage />
           : path === '/sign-off' ? <SignOffCard />
           : path === '/voice' ? <VoicePage />
           : path === '/widget' ? <WidgetPage />
@@ -168,6 +173,7 @@ export default function App() {
           : path === '/support' ? <Support />
           : <Dashboard key="meeting" mode="meeting" />}
       </main>
+      {me && <><ReadAloudBar /><SelectionReader /><ReadingRuler /></>}
     </>
   );
 }
@@ -199,6 +205,7 @@ function MoreMenu({ path, admin, support, lead, individual }: { path: string; ad
     ...(support ? [['/organisations', 'Organisations'] as [string, string], ['/support', 'Support: errors'] as [string, string]] : []),
   ];
   if (!support || admin) pages.push(['/voice', 'Your voice']);
+  pages.push(['/reading', 'Reading support']);
   pages.push(['/account', 'Your account']);
   const here = pages.some(([p]) => p === path);
   return (

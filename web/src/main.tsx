@@ -2,6 +2,13 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { finishMicrosoftPopup, isMicrosoftPopupReturn, startSignIn } from './auth';
 import './styles.css';
+// Fonts for reading support; the browser downloads one only when a person chooses it.
+import '@fontsource/lexend/400.css';
+import '@fontsource/lexend/700.css';
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
+import '@fontsource/opendyslexic/400.css';
+import '@fontsource/opendyslexic/700.css';
 
 const root = () => document.getElementById('root')!;
 if (isMicrosoftPopupReturn()) {

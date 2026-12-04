@@ -107,6 +107,9 @@ public static class Endpoints
                 u.Individual,
             };
         });
+        // Reading support: the person's own choices (easier display, read aloud, simpler wording). Never written to History.
+        api.MapGet("/me/reading", (HttpContext h, ReadingSupportService r) => r.GetAsync(h.Current()));
+        api.MapPut("/me/reading", (HttpContext h, ReadingSupportService r, ReadingSupport b) => r.SetAsync(h.Current(), b));
         // A Google language can only be chosen where Google speech is set up; "live" says whether Speech mode and the Widget can use it.
         api.MapGet("/languages", (VerbaFlow.Infrastructure.Services.SpeechLanguages speechLanguages) => new
         {
@@ -403,6 +406,8 @@ public static class Endpoints
             return Results.Ok(new { segmentId, text });
         });
         // Machine translations: a copy to read and export; the recording itself never changes.
+        api.MapGet("/items/{id:guid}/simpler", (HttpContext h, ReadingSupportService r, Guid id) => r.SimplerAsync(h.Current(), id));
+        api.MapPost("/items/{id:guid}/simpler", (HttpContext h, ReadingSupportService r, Guid id, CancellationToken ct) => r.MakeSimplerAsync(h.Current(), id, ct));
         api.MapGet("/items/{id:guid}/translations", (HttpContext h, TranslationService t, Guid id) => t.ListAsync(h.Current(), id));
         api.MapPost("/items/{id:guid}/translations", (HttpContext h, TranslationService t, Guid id, TranslateBody b, CancellationToken ct) =>
             t.TranslateAsync(h.Current(), id, b.Language, ct));

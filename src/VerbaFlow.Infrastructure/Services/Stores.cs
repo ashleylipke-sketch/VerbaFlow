@@ -75,6 +75,8 @@ public sealed class Stores
     public DocTable<StudentCheck> StudentChecks { get; }
     /// <summary>People's saved voices (Your voice), by user id, and the folder their samples are kept in.</summary>
     public DocTable<VoiceProfile> VoiceProfiles { get; }
+    public DocTable<ReadingSupport> ReadingSupport { get; }
+    public DocTable<SimplerWording> SimplerWording { get; }
     public string VoiceRoot { get; }
     public AuditLog Audit { get; }
     public FileMediaStore Media { get; }
@@ -122,6 +124,8 @@ public sealed class Stores
         Organisations = new(db, "doc_organisations");
         StudentChecks = new(db, "doc_student_checks");
         VoiceProfiles = new(db, "doc_voice_profiles");
+        ReadingSupport = new(db, "doc_reading_support");
+        SimplerWording = new(db, "doc_simpler_wording");
         VoiceRoot = Path.Combine(mediaRoot, "voices");
         Audit = new(db, clock);
         Media = new(mediaRoot, MediaAssets, clock);

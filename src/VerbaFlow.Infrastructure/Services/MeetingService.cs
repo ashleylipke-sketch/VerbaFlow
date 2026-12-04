@@ -602,6 +602,7 @@ public sealed class MeetingService(Stores stores, IMalwareScanner scanner, Proce
         var notesRemoved = await NoteService.DeleteForChainAsync(stores, chain[0].ChainId);
         var commentsRemoved = await CommentService.DeleteForChainAsync(stores, chain[0].ChainId);
         var translationsRemoved = await TranslationService.DeleteForItemsAsync(stores, chain.Select(i => i.Id).ToList());
+        await ReadingSupportService.DeleteForItemsAsync(stores, chain.Select(i => i.Id).ToList());
         foreach (var i in chain)
         {
             i.Purge(actor?.Id ?? RetentionActor, reason, now);

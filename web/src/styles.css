@@ -301,3 +301,37 @@ table.account td { padding: 6px 0; white-space: normal; overflow-wrap: anywhere;
 .voice-page .agree { display:flex; gap:8px; align-items:flex-start; margin:8px 0; }
 .voice-page .voice-saved { margin:8px 0 12px; }
 .voice-page audio { max-width:100%; }
+
+/* Reading support (owner chose it, 2026-12-04): easier-to-read display, read aloud, reading ruler. */
+html.easy-font body, html.easy-font .page, html.easy-font button, html.easy-font input, html.easy-font select, html.easy-font textarea { font-family:var(--easy-font); }
+html.easy body { font-size:calc(15px * var(--rs, 1)); }
+html.easy .note, html.easy th { font-size:calc(13px * var(--rs, 1)); }
+html.easy h2 { font-size:calc(18px * var(--rs, 1)); } html.easy h3 { font-size:calc(15px * var(--rs, 1)); }
+html.easy .tag, html.easy .pill { font-size:calc(12px * var(--rs, 1)); }
+html.easy .minutes { font-size:calc(14px * var(--rs, 1)); } html.easy .page { font-size:calc(16px * var(--rs, 1)); }
+html.easy p { margin:.3em 0 .9em; }
+html.easy em, html.easy i { font-style:normal; font-weight:600; }
+html.easy[data-spacing=normal] body, html.easy[data-spacing=normal] .page, html.easy[data-spacing=normal] .words, html.easy[data-spacing=normal] .minutes { line-height:1.6; }
+html.easy[data-spacing=wide] body, html.easy[data-spacing=wide] .page, html.easy[data-spacing=wide] .words, html.easy[data-spacing=wide] .minutes { line-height:1.85; letter-spacing:.03em; word-spacing:.12em; }
+html.easy[data-spacing=wider] body, html.easy[data-spacing=wider] .page, html.easy[data-spacing=wider] .words, html.easy[data-spacing=wider] .minutes { line-height:2.1; letter-spacing:.06em; word-spacing:.22em; }
+/* A soft background: the light colours are used even in dark mode, with dark (not black) text. */
+html.tinted { color-scheme:light; --bg:var(--tint-bg); --card:var(--tint-card); --ink:#22262b; --muted:#4f5965; --line:#cdc6b6; --brand:#2457c5; --brand-ink:#fff;
+  --ins:#0b6b3a; --del:#b42318; --warn:#9a4a07; --bad:#b42318; --ok:#157347; --saved:#e6edfb; --saved-line:#9db4ec; --saved-tag:#dfe8ff; --saved-ink:#2a4a9a; }
+html.tinted .page { box-shadow:none; }
+::highlight(vf-read-line) { background-color:rgba(36,87,197,.16); }
+::highlight(vf-read-word) { background-color:#ffd54a; color:#111; }
+.readbar { position:fixed; left:50%; transform:translateX(-50%); bottom:16px; z-index:40; display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:center;
+  background:var(--card); border:1px solid var(--line); border-radius:12px; padding:8px 12px; box-shadow:0 6px 24px rgba(0,0,0,.2); max-width:calc(100vw - 32px); }
+.read-pick { position:fixed; z-index:30; box-shadow:0 2px 10px rgba(0,0,0,.2); }
+.read-btn { font-size:calc(13px * var(--rs, 1)); padding:3px 10px; }
+h2 .read-btn { margin-left:8px; vertical-align:middle; font-weight:400; }
+.ruler { position:fixed; left:0; right:0; height:calc(2.3em * var(--rs, 1)); transform:translateY(-50%); background:rgba(255,214,0,.16);
+  border-top:1px solid rgba(0,0,0,.12); border-bottom:1px solid rgba(0,0,0,.12); pointer-events:none; z-index:25; }
+.choices { display:flex; gap:6px; flex-wrap:wrap; } .choices button.on { background:var(--brand); color:var(--brand-ink); border-color:var(--brand); }
+.swatch { display:inline-block; width:14px; height:14px; border-radius:3px; border:1px solid rgba(0,0,0,.25); margin-right:6px; vertical-align:-2px; }
+.reading-part { border:1px solid var(--line); border-radius:10px; padding:4px 14px 10px; margin:14px 0; min-width:0; }
+.reading-part legend { font-weight:600; padding:0 4px; } .reading-part:disabled { opacity:.55; }
+.big-switch { font-size:1.05em; padding:10px 12px; border:1px solid var(--brand); border-radius:10px; } .big-switch input { width:20px; height:20px; }
+.reading-sample { padding:20px 24px; }
+.simpler { border-left:3px solid var(--brand); padding-left:10px; }
+@media (prefers-reduced-motion: reduce) { .ruler { transition:none; } }

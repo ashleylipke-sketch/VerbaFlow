@@ -214,6 +214,17 @@ public interface ITranslator
     Task<IReadOnlyList<TextPiece>> TranslateAsync(IReadOnlyList<TextPiece> pieces, string language, CancellationToken ct);
 }
 
+/// <summary>
+/// Rewrites AI-written text (a summary, action points, minutes) in plain, easy-to-read words for reading support, keeping
+/// every fact. Each piece comes back with its own id.
+/// </summary>
+public interface IEasyReader
+{
+    string Name { get; }
+    /// <param name="language">The language the text is in and stays in, as a code such as "en" or "fr".</param>
+    Task<IReadOnlyList<TextPiece>> SimplifyAsync(IReadOnlyList<TextPiece> pieces, string language, CancellationToken ct);
+}
+
 /// <param name="Announcement">Posted in the meeting chat when the note-taker joins, so everyone knows it is recording.</param>
 /// <param name="Reference">VerbaFlow's own id, kept with the note-taker so it can be found again.</param>
 public sealed record NoteTakerRequest(string MeetingUrl, string DisplayName, DateTimeOffset? JoinAt, string Announcement, Guid Reference);

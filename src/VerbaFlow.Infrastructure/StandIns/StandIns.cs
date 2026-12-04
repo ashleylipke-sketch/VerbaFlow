@@ -121,6 +121,17 @@ public sealed class StandInGrammarChecker : IGrammarChecker
 /// STAND-IN translator, for trying the page without Azure OpenAI: each piece comes back with the language code in front
 /// ("[fr] Hello"), line breaks kept. Real translation needs the AI service connected.
 /// </summary>
+/// <summary>Stand-in simpler wording: each line gets "[simpler]" in front, so it is plain to see where it came from.</summary>
+public sealed class StandInEasyReader : IEasyReader
+{
+    public string Name => "stand-in-simpler-wording-v0";
+
+    public Task<IReadOnlyList<TextPiece>> SimplifyAsync(IReadOnlyList<TextPiece> pieces, string language, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<TextPiece>>(pieces
+            .Select(p => new TextPiece(p.Id, string.Join("\n", p.Text.Split('\n').Select(l => l.Length == 0 ? l : $"[simpler] {l}"))))
+            .ToList());
+}
+
 public sealed class StandInTranslator : ITranslator
 {
     public string Name => "stand-in-translation-v0";

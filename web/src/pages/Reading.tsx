@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ReadButton, useReading } from '../ReadAloud';
-import { canReadAloud, sample } from '../readAloud';
+import { canReadAloud, sample } from '../speakText';
 import { BACKGROUNDS, FONTS, ReadingChoices, SIZES, SPACINGS, saveReading } from '../reading';
 
 const SAMPLE = 'We agreed the budget for next year. Sam will send the report to everyone by Friday. Priya will book the room for the next meeting.';

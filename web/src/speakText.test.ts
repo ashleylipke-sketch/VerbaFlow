@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cuts, MAX, wordAt } from './readAloud';
+import { cuts, MAX, wordAt } from './speakText';
 
 describe('read aloud', () => {
   it('reads a short paragraph in one go', () => {

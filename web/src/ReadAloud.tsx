@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { canReadAloud, nextPiece, onRead, pauseReading, piecesOfSelection, previousPiece, readElement, readPieces, readState, stopReading } from './readAloud';
+import { canReadAloud, nextPiece, onRead, pauseReading, piecesOfSelection, previousPiece, readElement, readPieces, readState, stopReading } from './speakText';
 import { onReading, reading } from './reading';
 
 /** The person's reading support choices, kept up to date. */

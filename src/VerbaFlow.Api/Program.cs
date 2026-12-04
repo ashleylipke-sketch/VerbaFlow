@@ -91,10 +91,16 @@ if (googleSpeech is not null)
     builder.Services.AddHttpClient("google-speech", c => c.Timeout = TimeSpan.FromMinutes(5));
 // Without Azure either (everything stand-in), the stand-in also stands in for Google, so the whole flow can be tried.
 builder.Services.AddSingleton(new VerbaFlow.Infrastructure.Services.SpeechLanguages(googleSpeech is not null || !speech.IsConfigured));
+// When every try of a full-size upload to Azure drops, a much smaller compressed copy is sent instead (needs ffmpeg).
+VerbaFlow.Infrastructure.Azure.AzureSpeechService WithShrink(VerbaFlow.Infrastructure.Azure.AzureSpeechService s)
+{
+    if (ffmpegFound) s.Shrink = (a, ct) => VerbaFlow.Infrastructure.Services.FfmpegAudioEnhancer.CompressAsync(ffmpegPath, a, ct);
+    return s;
+}
 // Recordings in several languages are sent in short pieces so each piece gets its own language (needs ffmpeg).
 builder.Services.AddTransient<ISpeechService>(sp =>
 {
-    ISpeechService basic = speech.IsConfigured ? sp.GetRequiredService<VerbaFlow.Infrastructure.Azure.AzureSpeechService>() : sp.GetRequiredService<StandInSpeechService>();
+    ISpeechService basic = speech.IsConfigured ? WithShrink(sp.GetRequiredService<VerbaFlow.Infrastructure.Azure.AzureSpeechService>()) : sp.GetRequiredService<StandInSpeechService>();
     ISpeechService azure = ffmpegFound ? new VerbaFlow.Infrastructure.Services.LanguagePerPieceSpeech(basic, ffmpegPath) : basic;
     ISpeechService? google = googleSpeech is not null
         ? new VerbaFlow.Infrastructure.Google.GoogleSpeechService(sp.GetRequiredService<IHttpClientFactory>().CreateClient("google-speech"), googleSpeech, ffmpegPath)

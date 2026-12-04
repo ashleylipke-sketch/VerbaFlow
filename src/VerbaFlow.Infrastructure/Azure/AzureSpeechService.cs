@@ -28,6 +28,18 @@ public sealed class AzureSpeechService(HttpClient http, AzureSpeechOptions optio
     private static readonly TimeSpan MaxRetryAfter = TimeSpan.FromSeconds(120);
     private static readonly TimeSpan[] RetryDelays = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(16)];
 
+    /// <summary>
+    /// Makes a much smaller copy of the sound (compressed speech), used once when every try of the full-size upload dropped.
+    /// Set when ffmpeg is there; null otherwise, or when no copy could be made.
+    /// </summary>
+    public Func<Stream, CancellationToken, Task<Stream?>>? Shrink { get; set; }
+
+    private sealed class UploadDroppedException(string message) : Exception(message)
+    {
+        public ProviderException AsProviderException(UploadDroppedException? smaller) => new(FaultKind.Unavailable,
+            Message + (smaller is null ? "" : " A smaller compressed copy failed too: " + smaller.Message));
+    }
+
     /// <summary>Delay between retries. Tests set this to zero.</summary>
     public Func<TimeSpan, CancellationToken, Task> Delay { get; init; } = (t, ct) => Task.Delay(t, ct);
 
@@ -38,7 +50,20 @@ public sealed class AzureSpeechService(HttpClient http, AzureSpeechOptions optio
         var start = seekable.CanSeek ? seekable.Position : 0;
         // Several languages here means Azure picks one for the whole audio. LanguagePerPieceSpeech sends short pieces
         // instead, so each piece gets its own language.
-        var (json, warning) = await SendAsync(seekable, start, o, ct);
+        string json; string? warning;
+        try { (json, warning) = await SendAsync(seekable, start, o, ct); }
+        catch (UploadDroppedException first) when (Shrink is not null)
+        {
+            // Every try of the full-size sound dropped: send a much smaller (compressed) copy instead.
+            seekable.Position = start;
+            var small = await Shrink(seekable, ct) ?? throw first.AsProviderException(null);
+            await using var _ = small;
+            try { (json, warning) = await SendAsync(small, 0, o, ct); }
+            catch (UploadDroppedException again) { throw first.AsProviderException(again); }
+            var note = "The sound was sent to the speech service as a smaller, compressed copy, because sending it at full size kept failing.";
+            warning = warning is null ? note : warning + " " + note;
+        }
+        catch (UploadDroppedException dropped) { throw dropped.AsProviderException(null); }
         var parsed = Parse(json, o);
         return warning is null ? parsed : parsed with { Warning = warning };
     }
@@ -76,7 +101,7 @@ public sealed class AzureSpeechService(HttpClient http, AzureSpeechOptions optio
                 // For support: how much audio, how long the last try ran and how often it was tried, to tell a size or
                 // time limit from a network that keeps dropping.
                 var mb = seekable.CanSeek ? (seekable.Length - start) / 1_048_576.0 : -1;
-                throw new ProviderException(FaultKind.Unavailable,
+                throw new UploadDroppedException(
                     $"The connection dropped while sending {mb:0.0} MB of audio to Azure fast transcription, {attempt + 1} tries; " +
                     $"the last ran {(DateTimeOffset.UtcNow - began).TotalSeconds:0} s. {ex.Message} {ex.InnerException?.Message}");
             }

@@ -100,6 +100,42 @@ public sealed class FfmpegAudioEnhancer(string? ffmpegPath) : IAudioEnhancer
         }
     }
 
+    /// <summary>
+    /// A much smaller copy of the sound for sending (Ogg Opus, mono 16 kHz, 32 kbit/s: about 14 MB an hour), used only when
+    /// the full-size upload keeps dropping. Null when ffmpeg cannot make it.
+    /// </summary>
+    public static async Task<Stream?> CompressAsync(string? ffmpegPath, Stream audio, CancellationToken ct)
+    {
+        var dir = Directory.CreateTempSubdirectory("verbaflow-small-");
+        var input = Path.Combine(dir.FullName, "in");
+        var output = Path.Combine(dir.FullName, "out.ogg");
+        try
+        {
+            await using (var f = File.Create(input)) await audio.CopyToAsync(f, ct);
+            var psi = new ProcessStartInfo(string.IsNullOrWhiteSpace(ffmpegPath) ? "ffmpeg" : ffmpegPath)
+            { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            foreach (var a in new[] { "-hide_banner", "-loglevel", "error", "-y", "-i", input, "-vn", "-ac", "1", "-ar", "16000",
+                         "-c:a", "libopus", "-b:a", "32k", "-application", "voip", output })
+                psi.ArgumentList.Add(a);
+            using var proc = Process.Start(psi);
+            if (proc is null) throw new InvalidOperationException("ffmpeg did not start.");
+            _ = proc.StandardError.ReadToEndAsync(ct);
+            _ = proc.StandardOutput.ReadToEndAsync(ct);
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromMinutes(20));
+            try { await proc.WaitForExitAsync(limit.Token); }
+            catch (OperationCanceledException) { try { proc.Kill(true); } catch { /* already gone */ } throw; }
+            if (proc.ExitCode != 0 || !File.Exists(output) || new FileInfo(output).Length == 0) throw new InvalidOperationException("no copy made");
+            File.Delete(input);
+            return new TempFolderStream(output, dir.FullName);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            try { dir.Delete(true); } catch { /* best effort */ }
+            return null;
+        }
+    }
+
     private static string Trim(string s) => s.Length > 300 ? s[..300] : s.Trim();
 
     /// <summary>A read stream over the prepared copy that removes its temporary folder when closed.</summary>

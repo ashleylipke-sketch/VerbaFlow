@@ -103,6 +103,49 @@ public class AzureSpeechTests
     }
 
     [Fact]
+    public async Task Sends_a_smaller_copy_when_every_full_size_try_drops()
+    {
+        var h = new Handler((_, body) => body.Contains("BIGAUDIO")
+            ? throw new HttpRequestException("Error while copying content to a stream.")
+            : Json(HttpStatusCode.OK, Good));
+        var s = Make(h);
+        s.Shrink = (_, _) => Task.FromResult<Stream?>(new MemoryStream(Encoding.ASCII.GetBytes("SMALL")));
+        var r = await s.TranscribeAsync(new MemoryStream(Encoding.ASCII.GetBytes("BIGAUDIO")), Opts, default);
+        Assert.Equal(6, h.Calls.Count); // 5 full-size tries, then the small copy
+        Assert.Contains("SMALL", h.Calls[^1].Body);
+        Assert.Equal(3, r.Segments.Count);
+        Assert.Contains("smaller, compressed copy", r.Warning);
+
+        var down = new Handler((_, _) => throw new HttpRequestException("Error while copying content to a stream."));
+        var d = Make(down);
+        d.Shrink = (_, _) => Task.FromResult<Stream?>(new MemoryStream(Encoding.ASCII.GetBytes("SMALL")));
+        var ex = await Assert.ThrowsAsync<ProviderException>(() => d.TranscribeAsync(new MemoryStream(new byte[10]), Opts, default));
+        Assert.Equal(10, down.Calls.Count);
+        Assert.Contains("smaller compressed copy failed too", ex.Message);
+    }
+
+    [Fact]
+    public async Task The_smaller_copy_is_compressed_speech()
+    {
+        if (!await VerbaFlow.Infrastructure.Services.FfmpegAudioEnhancer.IsAvailableAsync(null)) return; // ffmpeg is not on this computer
+        var wav = new MemoryStream();
+        var rate = 16000; var n = rate * 20; // 20 s of tone, 16-bit mono
+        using (var w = new BinaryWriter(wav, Encoding.ASCII, true))
+        {
+            w.Write("RIFF"u8); w.Write(36 + n * 2); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1);
+            w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(n * 2);
+            for (var i = 0; i < n; i++) w.Write((short)(8000 * Math.Sin(2 * Math.PI * 300 * i / rate)));
+        }
+        wav.Position = 0;
+        await using var small = await VerbaFlow.Infrastructure.Services.FfmpegAudioEnhancer.CompressAsync(null, wav, default);
+        Assert.NotNull(small);
+        Assert.True(small!.Length < wav.Length / 4, $"{small.Length} bytes from {wav.Length}");
+        var head = new byte[4];
+        await small.ReadExactlyAsync(head);
+        Assert.Equal("OggS", Encoding.ASCII.GetString(head));
+    }
+
+    [Fact]
     public async Task Gives_up_after_repeated_server_errors()
     {
         var h = new Handler((_, _) => Json(HttpStatusCode.ServiceUnavailable, "{}"));

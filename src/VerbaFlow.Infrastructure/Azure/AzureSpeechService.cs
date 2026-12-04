@@ -62,6 +62,7 @@ public sealed class AzureSpeechService(HttpClient http, AzureSpeechOptions optio
             req.Headers.Add("Ocp-Apim-Subscription-Key", options.Key);
 
             HttpResponseMessage sent;
+            var began = DateTimeOffset.UtcNow;
             try { sent = await http.SendAsync(req, HttpCompletionOption.ResponseContentRead, ct); }
             catch (HttpRequestException) when (!ct.IsCancellationRequested && attempt < RetryDelays.Length)
             {
@@ -69,6 +70,15 @@ public sealed class AzureSpeechService(HttpClient http, AzureSpeechOptions optio
                 // send the same audio again rather than failing the recording.
                 await Delay(RetryDelays[attempt], ct);
                 continue;
+            }
+            catch (HttpRequestException ex) when (!ct.IsCancellationRequested)
+            {
+                // For support: how much audio, how long the last try ran and how often it was tried, to tell a size or
+                // time limit from a network that keeps dropping.
+                var mb = seekable.CanSeek ? (seekable.Length - start) / 1_048_576.0 : -1;
+                throw new ProviderException(FaultKind.Unavailable,
+                    $"The connection dropped while sending {mb:0.0} MB of audio to Azure fast transcription, {attempt + 1} tries; " +
+                    $"the last ran {(DateTimeOffset.UtcNow - began).TotalSeconds:0} s. {ex.Message} {ex.InnerException?.Message}");
             }
             using var res = sent;
             if (res.IsSuccessStatusCode) return (await res.Content.ReadAsStringAsync(ct), warning);

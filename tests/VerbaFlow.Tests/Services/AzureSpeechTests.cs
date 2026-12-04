@@ -96,8 +96,10 @@ public class AzureSpeechTests
     public async Task Gives_up_when_the_connection_keeps_dropping()
     {
         var h = new Handler((_, _) => throw new HttpRequestException("Error while copying content to a stream."));
-        await Assert.ThrowsAsync<HttpRequestException>(() => Make(h).TranscribeAsync(new MemoryStream([1]), Opts, default));
+        var ex = await Assert.ThrowsAsync<ProviderException>(() => Make(h).TranscribeAsync(new MemoryStream(new byte[3_145_728]), Opts, default));
         Assert.Equal(5, h.Calls.Count);
+        Assert.Contains("3.0 MB", ex.Message);
+        Assert.Contains("5 tries", ex.Message);
     }
 
     [Fact]

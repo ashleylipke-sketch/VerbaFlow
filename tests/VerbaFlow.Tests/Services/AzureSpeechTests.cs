@@ -80,6 +80,27 @@ public class AzureSpeechTests
     }
 
     [Fact]
+    public async Task Sends_again_when_the_connection_drops_during_the_upload()
+    {
+        var n = 0;
+        var h = new Handler((_, _) => ++n < 3
+            ? throw new HttpRequestException("Error while copying content to a stream.", new IOException("An existing connection was forcibly closed by the remote host."))
+            : Json(HttpStatusCode.OK, Good));
+        var r = await Make(h).TranscribeAsync(new MemoryStream(Encoding.ASCII.GetBytes("AUDIOBYTES")), Opts, default);
+        Assert.Equal(3, h.Calls.Count);
+        Assert.All(h.Calls, c => Assert.Contains("AUDIOBYTES", c.Body));
+        Assert.Equal(3, r.Segments.Count);
+    }
+
+    [Fact]
+    public async Task Gives_up_when_the_connection_keeps_dropping()
+    {
+        var h = new Handler((_, _) => throw new HttpRequestException("Error while copying content to a stream."));
+        await Assert.ThrowsAsync<HttpRequestException>(() => Make(h).TranscribeAsync(new MemoryStream([1]), Opts, default));
+        Assert.Equal(5, h.Calls.Count);
+    }
+
+    [Fact]
     public async Task Gives_up_after_repeated_server_errors()
     {
         var h = new Handler((_, _) => Json(HttpStatusCode.ServiceUnavailable, "{}"));

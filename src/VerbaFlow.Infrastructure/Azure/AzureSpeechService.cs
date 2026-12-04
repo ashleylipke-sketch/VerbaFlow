@@ -61,7 +61,16 @@ public sealed class AzureSpeechService(HttpClient http, AzureSpeechOptions optio
             using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
             req.Headers.Add("Ocp-Apim-Subscription-Key", options.Key);
 
-            using var res = await http.SendAsync(req, HttpCompletionOption.ResponseContentRead, ct);
+            HttpResponseMessage sent;
+            try { sent = await http.SendAsync(req, HttpCompletionOption.ResponseContentRead, ct); }
+            catch (HttpRequestException) when (!ct.IsCancellationRequested && attempt < RetryDelays.Length)
+            {
+                // The connection dropped while the audio was being sent (a home network blip, or Azure closing it):
+                // send the same audio again rather than failing the recording.
+                await Delay(RetryDelays[attempt], ct);
+                continue;
+            }
+            using var res = sent;
             if (res.IsSuccessStatusCode) return (await res.Content.ReadAsStringAsync(ct), warning);
 
             var retriable = res.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout or HttpStatusCode.InternalServerError

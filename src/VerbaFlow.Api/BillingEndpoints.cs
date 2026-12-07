@@ -9,7 +9,7 @@ namespace VerbaFlow.Api;
 public static class BillingEndpoints
 {
     public sealed record CheckoutBody(string? Plan);
-    public sealed record OrganisationPlanBody(string? Plan, string? CustomerId, Guid? Organisation = null);
+    public sealed record OrganisationPlanBody(string? Plan, string? CustomerId, Guid? Organisation = null, List<string>? Services = null);
     public sealed record PretendCancelBody(string? How);
     public sealed record StudentBody(string? Email, string? Code);
 
@@ -68,7 +68,7 @@ public static class BillingEndpoints
             return Results.Ok(await b.RecordStudentAsync(user, email, ct));
         });
         api.MapPost("/plan/organisation", (HttpContext h, BillingService b, OrganisationPlanBody body) =>
-            b.SetOrganisationPlanAsync(h.Current(), body.Plan, body.CustomerId, body.Organisation));
+            b.SetOrganisationPlanAsync(h.Current(), body.Plan, body.CustomerId, body.Organisation, body.Services));
 
         // The organisations using VerbaFlow: only VerbaFlow support sees and changes them.
         api.MapGet("/organisations", (HttpContext h, OrganisationService o, BillingService b) => o.ListAsync(h.Current(), b));

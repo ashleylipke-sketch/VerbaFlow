@@ -202,7 +202,8 @@ if (stripe.SecretKey.Length > 0 && meterEvent.Length > 0)
     builder.Services.AddHttpClient<IUsageMeter, VerbaFlow.Infrastructure.Billing.StripeUsageMeter>(c => c.Timeout = TimeSpan.FromSeconds(30))
         .AddTypedClient<IUsageMeter>(http => new VerbaFlow.Infrastructure.Billing.StripeUsageMeter(http, stripe.SecretKey, meterEvent));
 else builder.Services.AddSingleton<IUsageMeter, VerbaFlow.Infrastructure.Billing.StandInUsageMeter>();
-var orgPlan = new OrganisationPlanSetting(builder.Configuration["Billing:OrganisationPlan"]?.Trim(), builder.Configuration["Billing:OrganisationCustomerId"]?.Trim());
+var orgPlan = new OrganisationPlanSetting(builder.Configuration["Billing:OrganisationPlan"]?.Trim(), builder.Configuration["Billing:OrganisationCustomerId"]?.Trim(),
+    AppServices.Parse(builder.Configuration["Billing:OrganisationServices"]));
 builder.Services.AddSingleton(sp => new BillingService(sp.GetRequiredService<Stores>(), plans, sp.GetRequiredService<IPayments>(),
     sp.GetRequiredService<TimeProvider>(), billingOn, sp.GetRequiredService<IUsageMeter>(), orgPlan,
     (builder.Configuration["Billing:StudentDomains"] ?? "").Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries)));
@@ -226,7 +227,7 @@ if (noteTaker.IsConfigured)
 else builder.Services.AddSingleton<INoteTakerService>(sp => new StandInNoteTaker(sp.GetRequiredService<TimeProvider>(), ffmpegFound ? ffmpegPath : null));
 builder.Services.AddSingleton(sp => new MeetService(sp.GetRequiredService<Stores>(), sp.GetRequiredService<INoteTakerService>(),
     sp.GetRequiredService<MeetingService>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<VerbaFlow.Infrastructure.Services.FailureReporter>(),
-    noteTaker.DisplayName));
+    noteTaker.DisplayName, sp.GetRequiredService<BillingService>()));
 builder.Services.AddSingleton<PlaybackLinks>();
 // Meet: the note-taker goes to the online meetings in people's calendars (Microsoft 365 through Graph when the app has a
 // client secret; any calendar through its private iCal address; a sample calendar while Microsoft 365 is not set up).

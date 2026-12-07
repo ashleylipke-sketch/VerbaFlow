@@ -95,6 +95,7 @@ public sealed class CalendarService(Stores stores, IEnumerable<ICalendarReader> 
     public async Task<CalendarOverview> ConnectAsync(User user, CalendarConnect body, CancellationToken ct = default)
     {
         if (user.Individual) throw new DomainException(MeetService.PersonalAccounts);
+        if (!await meet.IncludedAsync(user)) throw new DomainException(AppServices.Refusal(AppServices.Meet, true));
         var existing = await stores.CalendarSettings.GetAsync(user.Id);
         var source = (body.Source ?? existing?.Source ?? "").Trim().ToLowerInvariant();
         if (!SourcesFor(user).Any(o => o.Id == source)) throw new DomainException("Choose which calendar to connect.");
@@ -183,6 +184,7 @@ public sealed class CalendarService(Stores stores, IEnumerable<ICalendarReader> 
 
     private async Task SyncUserAsync(User user, CalendarSettings settings, CancellationToken ct)
     {
+        if (!await meet.IncludedAsync(user)) return; // the plan no longer includes online meetings: nothing new is booked
         var (fresh, meetings) = await ReadAsync(user, settings, ct, force: true);
         if (fresh.Problem is not null) return; // nothing is called off on the strength of a calendar that could not be read
         var now = clock.GetUtcNow();

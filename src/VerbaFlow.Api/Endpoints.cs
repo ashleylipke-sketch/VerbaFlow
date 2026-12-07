@@ -82,9 +82,11 @@ public static class Endpoints
 
     public static void MapMeetingEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGet("/me", async (HttpContext h, OrganisationService orgs, SupportAccess support) => h.Current() is var u ? new
+        api.MapGet("/me", async (HttpContext h, OrganisationService orgs, SupportAccess support, BillingService billing) => h.Current() is var u ? new
         {
             SeesSupportErrors = support.SeesErrors(u),
+            // The parts of VerbaFlow the person's plan includes (dictate, speech, meeting, meet, widget); the others are hidden.
+            Services = u.IsSupport ? AppServices.All : await billing.ServicesOfAsync(u),
             u.Id, u.Name, u.Email, u.IsAdmin, u.Grants, u.Department, u.IsSupport, u.EntraObjectId, u.GroupIds, u.Individual,
             RunsDepartment = u.Leads.Count > 0, // a department admin: they see the Workload page for their departments
             // The organisation's name, shown in the header once there are several organisations.
@@ -277,9 +279,10 @@ public static class Endpoints
         api.MapGet("/items/{id:guid}", (HttpContext h, MeetingService s, Guid id) => s.GetItemAsync(h.Current(), id));
 
         // Capture. Audio arrives as multipart so it can be streamed to quarantine rather than held in memory.
-        api.MapPost("/items/recordings", async (HttpContext h, MeetingService s, LiveSessions live, CancellationToken ct) =>
+        api.MapPost("/items/recordings", async (HttpContext h, MeetingService s, LiveSessions live, BillingService billing, CancellationToken ct) =>
         {
             var f = await h.Request.ReadFormAsync(ct);
+            await billing.EnsureServiceAsync(h.Current(), AppServices.Of(ModeOf(f["mode"])));
             // Speech mode: the text heard live goes with the recording; the session ends here.
             LiveUpload? heard = ModeOf(f["mode"]) != ItemMode.Speech ? null : new LiveUpload(
                 Guid.TryParse(f["liveSession"], out var sid) ? live.Take(h.Current(), sid, Guid.Empty) : null,
@@ -298,10 +301,11 @@ public static class Endpoints
         }).DisableAntiforgery();
 
         // Unfinished dictations: save now, carry on later. Nothing is converted to text until finish.
-        api.MapPost("/items/drafts", async (HttpContext h, MeetingService s, LiveSessions live, CancellationToken ct) =>
+        api.MapPost("/items/drafts", async (HttpContext h, MeetingService s, LiveSessions live, BillingService billing, CancellationToken ct) =>
         {
             var (f, stream, file) = await DraftForm(h, ct);
             await using var _ = stream;
+            await billing.EnsureServiceAsync(h.Current(), ModeOf(f["mode"]) == ItemMode.Speech ? AppServices.Speech : AppServices.Dictate);
             var id = await s.SaveDraftAsync(h.Current(), null, new DraftUpload(stream, file.FileName, file.ContentType,
                 int.TryParse(f["lengthMs"], out var l) ? l : 0, f["name"].ToString(),
                 string.IsNullOrEmpty(f["language"]) ? "en" : f["language"].ToString(), f["spokenLanguages"].ToString(),
@@ -336,9 +340,10 @@ public static class Endpoints
             return Results.Ok(new { id });
         }).DisableAntiforgery();
 
-        api.MapPost("/items/imports", async (HttpContext h, MeetingService s, CancellationToken ct) =>
+        api.MapPost("/items/imports", async (HttpContext h, MeetingService s, BillingService billing, CancellationToken ct) =>
         {
             var f = await h.Request.ReadFormAsync(ct);
+            await billing.EnsureServiceAsync(h.Current(), AppServices.Of(ModeOf(f["mode"])));
             var file = f.Files["file"] ?? throw new DomainException("No file was received.");
             await using var stream = file.OpenReadStream();
             var id = await s.ImportAsync(h.Current(), new ImportUpload(stream, file.FileName, file.ContentType,

@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api, type PlanView } from '../api';
+import { allServices, serviceName, type Service } from '../whoami';
+
+const names = (l: string[]) => l.map(s => (serviceName[s as Service] ?? s).replace(/^the /, '')).map((n, i) => i === 0 ? n[0].toUpperCase() + n.slice(1) : n).join(', ');
+const everything = (l: string[]) => allServices.every(s => l.includes(s));
 
 const hours = (m: number) => m >= 60 && m % 60 === 0 ? `${(m / 60).toLocaleString()} hour${m === 60 ? '' : 's'}` : `${m.toLocaleString()} minutes`;
 const minutes = (m: number) => Math.round(m) >= 60 ? `${Math.floor(Math.round(m) / 60)} h ${Math.round(m) % 60} min` : `${m.toLocaleString(undefined, { maximumFractionDigits: 1 })} min`;
@@ -13,6 +17,7 @@ export default function PlanPage({ paid, organisation }: { paid?: boolean; organ
   const [busy, setBusy] = useState('');
   const [orgPlan, setOrgPlan] = useState('');
   const [customer, setCustomer] = useState('');
+  const [orgServices, setOrgServices] = useState<string[] | null>(null); // null: everything in the plan
   const [saved, setSaved] = useState('');
   const [orgName, setOrgName] = useState('');
   // The student check: open when someone chooses Student without one (then: buy or switch once checked), or to check again.
@@ -22,7 +27,7 @@ export default function PlanPage({ paid, organisation }: { paid?: boolean; organ
   const [codeSent, setCodeSent] = useState(false);
   useEffect(() => { if (student) document.getElementById('student-check')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [student]);
 
-  const show = (v: PlanView) => { setView(v); setOrgPlan(v.planId); setCustomer(v.customerId ?? ''); };
+  const show = (v: PlanView) => { setView(v); setOrgPlan(v.planId); setCustomer(v.customerId ?? ''); setOrgServices(v.ownServices); };
   useEffect(() => { api.plan(organisation).then(show).catch(e => setError(e.message)); }, []);
   // VerbaFlow support looks at one organisation at a time: say which.
   useEffect(() => { if (organisation) api.organisations().then(r => setOrgName(r.find(o => o.id === organisation)?.name ?? '')).catch(() => {}); }, []);
@@ -71,7 +76,7 @@ export default function PlanPage({ paid, organisation }: { paid?: boolean; organ
 
   const setOrganisation = async () => {
     setBusy('org'); setError(''); setSaved('');
-    try { show(await api.setOrganisationPlan(orgPlan, customer.trim(), organisation)); setSaved('Saved.'); } catch (e: any) { setError(e.message); }
+    try { show(await api.setOrganisationPlan(orgPlan, customer.trim(), organisation, orgServices)); setSaved('Saved.'); } catch (e: any) { setError(e.message); }
     setBusy('');
   };
 
@@ -88,6 +93,7 @@ export default function PlanPage({ paid, organisation }: { paid?: boolean; organ
       {error && <div className="error" role="alert">{error}</div>}
       <p>{hours(view.minutesPerMonth)} of speech a month{view.organisation ? ', shared by everyone in the organisation' : ''}. {view.price !== '£0' && view.price}{view.people ? ` · For up to ${view.people} people` : ''}{view.extra ? ` · ${view.extra}, on the next invoice` : ''}</p>
       <p className="note">{view.status}</p>
+      {!everything(view.services) && <p>Includes: <b>{names(view.services)}</b>. {view.organisation ? 'The rest of VerbaFlow is not part of this plan.' : 'For the rest of VerbaFlow, choose a plan that includes it.'}</p>}
       {view.nextPlanName && view.nextPlanFrom && <p role="status">You are switching to <b>{view.nextPlanName}</b> on {day(view.nextPlanFrom)}. Until then you keep {view.planName} and its minutes.{' '}
         {current && <button disabled={!!busy} onClick={() => change({ ...current, switch: null }, `Keep the ${current.name} plan? The switch to ${view.nextPlanName} is called off.`)}>Keep {current.name}</button>}</p>}
       <div aria-label="Minutes used this month" role="meter" aria-valuemin={0} aria-valuemax={view.minutesPerMonth} aria-valuenow={view.minutesUsed}
@@ -113,7 +119,8 @@ export default function PlanPage({ paid, organisation }: { paid?: boolean; organ
         <tbody>{view.plans.map(p => <tr key={p.id}>
           <td data-label="Description"><b>{p.name}</b>{p.current && <span className="tag" style={{ marginLeft: 8 }}>Your plan</span>}
             {p.next && view.nextPlanFrom && <span className="tag" style={{ marginLeft: 8 }}>From {new Date(view.nextPlanFrom).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>}
-            {p.id === 'personal-student' && <div className="note">For students: needs a school, college or university email address.</div>}</td>
+            {p.id === 'personal-student' && <div className="note">For students: needs a school, college or university email address.</div>}
+            {!everything(p.services) && <div className="note">Only {names(p.services)}</div>}</td>
           <td data-label="Minutes">{hours(p.minutesPerMonth)}</td>
           <td data-label="Price">{p.price}</td>
           {view.organisation && <><td data-label="People">{p.people ? `up to ${p.people}` : ''}</td><td data-label="Extra" className="wrap">{p.extra ?? 'not allowed (stops at the limit)'}</td></>}
@@ -158,6 +165,14 @@ export default function PlanPage({ paid, organisation }: { paid?: boolean; organ
           <select id="org-plan" value={orgPlan} onChange={e => setOrgPlan(e.target.value)} style={{ maxWidth: 360 }}>
             {view.plans.map(p => <option key={p.id} value={p.id}>{p.name} ({hours(p.minutesPerMonth)}, {p.price})</option>)}
           </select></div>
+        {!view.plans.find(p => p.id === orgPlan)?.price.startsWith('£0') && <fieldset className="field" style={{ border: 0, padding: 0 }}>
+          <legend>Services the organisation pays for</legend>
+          {allServices.filter(s => view.plans.find(p => p.id === orgPlan)?.services.includes(s)).map(s => <label key={s} style={{ marginRight: 16 }}>
+            <input type="checkbox" checked={!orgServices || orgServices.includes(s)}
+              onChange={e => { const now = orgServices ?? view.plans.find(p => p.id === orgPlan)!.services; setOrgServices(e.target.checked ? [...now, s] : now.filter(x => x !== s)); }} />{' '}
+            {names([s])}</label>)}
+          <p className="note">Untick what the organisation has not subscribed to: its people then cannot start anything new there. Recordings made before stay open.</p>
+        </fieldset>}
         <div className="field"><label htmlFor="org-customer">Customer reference in Stripe (for the invoice, e.g. cus_ABC123)</label>
           <input id="org-customer" value={customer} onChange={e => setCustomer(e.target.value)} style={{ maxWidth: 360 }} /></div>
         <div className="row"><button className="primary" onClick={setOrganisation} disabled={busy === 'org' || !orgPlan}>{busy === 'org' ? 'Saving…' : 'Save'}</button>

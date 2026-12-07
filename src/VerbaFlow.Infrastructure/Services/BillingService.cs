@@ -6,13 +6,13 @@ namespace VerbaFlow.Infrastructure.Services;
 
 /// <param name="Switch">For a personal account on a paid plan: "now" (a bigger plan starts at once) or "renewal" (a smaller one starts when the month paid for ends).</param>
 public sealed record PlanOption(string Id, string Name, int MinutesPerMonth, string Price, int? People, string? Extra, bool Current,
-    string? Switch = null, bool StudentCheckNeeded = false, bool Next = false);
+    string? Switch = null, bool StudentCheckNeeded = false, bool Next = false, IReadOnlyList<string>? Services = null);
 
 /// <summary>A personal account's student check: the school's domain, until when it holds, and whether it is time to check again.</summary>
 public sealed record StudentView(string Domain, DateTimeOffset Until, bool AskAgain, bool RunOut);
 
 /// <summary>The organisation's subscription when it is set in settings (Billing:OrganisationPlan, Billing:OrganisationCustomerId).</summary>
-public sealed record OrganisationPlanSetting(string? PlanId, string? CustomerId);
+public sealed record OrganisationPlanSetting(string? PlanId, string? CustomerId, IReadOnlyList<string>? Services = null);
 public sealed record UsageRow(DateTimeOffset At, string What, string? Who, int Seconds, Guid? ItemId);
 
 /// <summary>Everything the plan page shows.</summary>
@@ -20,7 +20,8 @@ public sealed record PlanView(bool Organisation, string PlanId, string PlanName,
     double MinutesUsed, double MinutesLeft, double ExtraMinutes, string? ExtraCharge, DateTimeOffset ResetsOn, string Status, string? Warning,
     bool CanBuy, bool CanManage, bool CanSetPlan, string? CustomerId, bool SetInSettings, bool Pretend,
     IReadOnlyList<PlanOption> Plans, IReadOnlyList<UsageRow> Recent, int? PeopleThisMonth,
-    bool CanChange = false, string? NextPlanName = null, DateTimeOffset? NextPlanFrom = null, StudentView? Student = null);
+    bool CanChange = false, string? NextPlanName = null, DateTimeOffset? NextPlanFrom = null, StudentView? Student = null,
+    IReadOnlyList<string>? Services = null, IReadOnlyList<string>? OwnServices = null);
 
 /// <summary>
 /// Plans and fair use. Every use of speech turned into text (a conversion, Speech mode, the Widget) counts against an account: a
@@ -62,7 +63,7 @@ public sealed class BillingService(Stores stores, Plans plans, IPayments payment
         var isOrg = await IsOrgAsync(account);
         if (account == Organisations.Default && orgSetting?.PlanId is { Length: > 0 } fixedPlan)
             return (plans.Find(fixedPlan) is { ForOrganisation: true } p ? p : plans.FreeFor(true),
-                new PlanRecord(account, fixedPlan, PlanStatus.Active, "settings", orgSetting.CustomerId, null, null, false, clock.GetUtcNow()));
+                new PlanRecord(account, fixedPlan, PlanStatus.Active, "settings", orgSetting.CustomerId, null, null, false, clock.GetUtcNow(), Services: orgSetting.Services));
         var r = await stores.Plans.GetAsync(account);
         if (r is { CancelAtPeriodEnd: true, PeriodEnd: { } end } && end <= clock.GetUtcNow()) return (plans.FreeFor(isOrg), r);
         r = Settle(r);
@@ -74,6 +75,32 @@ public sealed class BillingService(Stores stores, Plans plans, IPayments payment
         r is { NextPlanId: { } next, NextPlanFrom: { } from } && from <= clock.GetUtcNow()
             ? r with { PlanId = plans.Find(next) is { ForOrganisation: false, Free: false } ? next : r.PlanId, NextPlanId = null, NextPlanFrom = null }
             : r;
+
+    /// <summary>
+    /// The parts of VerbaFlow an account may start new work in: the organisation's own choice when VerbaFlow support (or settings)
+    /// set one, else its plan's. With billing switched off, everything.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ServicesOfAsync(Guid account)
+    {
+        if (!enabled) return AppServices.All;
+        var (plan, r) = await PlanOfAsync(account);
+        return r?.Services is { } own && (plan.ForOrganisation && !plan.Free || account == Organisations.Default && r.Service == "settings") ? own : plan.Included;
+    }
+
+    public Task<IReadOnlyList<string>> ServicesOfAsync(User user) => ServicesOfAsync(BillingAccounts.Of(user));
+
+    public async Task<bool> IncludesAsync(User user, string service) => (await ServicesOfAsync(user)).Contains(service);
+
+    /// <summary>Refuses (a plain sentence) new work in a part of VerbaFlow the person's plan does not include.</summary>
+    public async Task EnsureServiceAsync(User user, string service)
+    {
+        if (user.IsSupport || await IncludesAsync(user, service)) return;
+        var account = BillingAccounts.Of(user);
+        var org = await IsOrgAsync(account);
+        await stores.Audit.AppendAsync(user.Id, "user", "platform", null, "plan.service_refused",
+            AuditChain.Details(("account", org ? "organisation" : "personal"), ("organisation", org && account != Organisations.Default ? account : null), ("service", service)));
+        throw new DomainException(AppServices.Refusal(service, org));
+    }
 
     public async Task<long> UsedMsAsync(Guid account) =>
         (await stores.Usage.GetAsync(UsageMonth.IdOf(account, UsageMonth.MonthOf(clock.GetUtcNow()))))?.Ms ?? 0;
@@ -192,9 +219,10 @@ public sealed class BillingService(Stores stores, Plans plans, IPayments payment
             org && user.IsSupport ? r?.CustomerId : null, org && fixedInSettings, org ? meter?.Pretend ?? true : payments.Pretend,
             [.. plans.For(org).Select(p => new PlanOption(p.Id, p.Name, p.MinutesPerMonth, p.Price, p.People, ExtraText(p), p.Id == plan.Id,
                 canChange && !p.Free && p.Id != plan.Id ? (Bigger(p, plan) ? "now" : "renewal") : null,
-                !org && p.Id == Plans.StudentId && !studentOk, next?.Id == p.Id))],
+                !org && p.Id == Plans.StudentId && !studentOk, next?.Id == p.Id, p.Included))],
             [.. entries.Select(e => new UsageRow(e.At, What(e), org && e.UserId is { } u ? people.GetValueOrDefault(u) : null, (int)Math.Round(e.Ms / 1000.0), e.ItemId))],
-            peopleThisMonth, canChange, next?.Name, next is null ? null : r!.NextPlanFrom, student);
+            peopleThisMonth, canChange, next?.Name, next is null ? null : r!.NextPlanFrom, student,
+            await ServicesOfAsync(account), org && !plan.Free ? r?.Services : null);
     }
 
     public async Task<PaymentPage> CheckoutAsync(User user, string? planId, string origin, CancellationToken ct = default)
@@ -373,7 +401,8 @@ public sealed class BillingService(Stores stores, Plans plans, IPayments payment
     /// VerbaFlow support sets the organisation's subscription: its plan and the payment service's customer it is invoiced as.
     /// Not when settings already name it (settings win).
     /// </summary>
-    public async Task<PlanView> SetOrganisationPlanAsync(User user, string? planId, string? customerId, Guid? organisation = null)
+    /// <param name="services">The parts of VerbaFlow this organisation pays for, when fewer than its plan includes (null: the plan's).</param>
+    public async Task<PlanView> SetOrganisationPlanAsync(User user, string? planId, string? customerId, Guid? organisation = null, IReadOnlyList<string>? services = null)
     {
         if (!user.IsSupport) throw new ForbiddenException("Only VerbaFlow support can change the organisation's plan.");
         var account = organisation ?? Organisations.Default;
@@ -383,15 +412,23 @@ public sealed class BillingService(Stores stores, Plans plans, IPayments payment
         var customer = string.IsNullOrWhiteSpace(customerId) ? null : customerId.Trim();
         if (customer is not null && (customer.Length > 100 || !System.Text.RegularExpressions.Regex.IsMatch(customer, "^[A-Za-z0-9_-]+$")))
             throw new DomainException("The customer reference is letters, numbers, _ and - only (for example cus_ABC123).");
+        IReadOnlyList<string>? own = null;
+        if (services is not null && !plan.Free)
+        {
+            try { own = AppServices.Parse(string.Join(",", services)); } catch (ArgumentException e) { throw new DomainException(e.Message); }
+            if (services.Count == 0) throw new DomainException("Choose at least one service the organisation pays for.");
+            if (own is not null && own.Count == AppServices.All.Count) own = null;
+        }
         await gate.WaitAsync();
         try
         {
-            var next = new PlanRecord(account, plan.Id, PlanStatus.Active, "invoice", plan.Free ? null : customer, null, null, false, clock.GetUtcNow());
+            var next = new PlanRecord(account, plan.Id, PlanStatus.Active, "invoice", plan.Free ? null : customer, null, null, false, clock.GetUtcNow(), Services: own);
             await stores.Plans.UpsertAsync(account, next);
         }
         finally { gate.Release(); }
         await stores.Audit.AppendAsync(user.Id, "support", "platform", null, "plan.changed",
-            AuditChain.Details(("account", "organisation"), ("organisation", account), ("plan", plan.Id), ("status", "Active"), ("paymentService", "invoice"), ("customerLinked", customer is not null && !plan.Free)));
+            AuditChain.Details(("account", "organisation"), ("organisation", account), ("plan", plan.Id), ("status", "Active"), ("paymentService", "invoice"), ("customerLinked", customer is not null && !plan.Free),
+                ("services", own is null ? "all in the plan" : string.Join(",", own))));
         return await ViewAsync(user, account);
     }
 

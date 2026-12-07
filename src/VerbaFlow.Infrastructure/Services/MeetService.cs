@@ -23,7 +23,7 @@ public sealed record MeetOverview(string Engine, bool Real, string NoteTakerName
 /// can read it (and export it once approved).
 /// </summary>
 public sealed class MeetService(Stores stores, INoteTakerService service, MeetingService meetings, TimeProvider clock,
-    FailureReporter reporter, string noteTakerName = "VerbaFlow Notetaker")
+    FailureReporter reporter, string noteTakerName = "VerbaFlow Notetaker", BillingService? billing = null)
 {
     private const string Product = "meet";
     /// <summary>Two bookings of the same meeting link closer together than this are the same meeting (a weekly meeting can reuse its link).</summary>
@@ -43,6 +43,9 @@ public sealed class MeetService(Stores stores, INoteTakerService service, Meetin
 
     public const string PersonalAccounts = "The note-taker for online meetings is not available in a personal account. Record the meeting on this computer or phone, or import its recording, instead.";
 
+    /// <summary>Whether the person's plan includes online meetings (a calendar books nothing otherwise).</summary>
+    public async Task<bool> IncludedAsync(User actor) => billing is null || await billing.IncludesAsync(actor, AppServices.Meet);
+
     public async Task<MeetOverview> OverviewAsync(User actor) =>
         new(service.Name, service.Name != StandIns.StandInNoteTaker.EngineName, noteTakerName,
             [MeetingPlatforms.Zoom, MeetingPlatforms.GoogleMeet, MeetingPlatforms.Teams, MeetingPlatforms.Webex], await ListAsync(actor));
@@ -53,6 +56,7 @@ public sealed class MeetService(Stores stores, INoteTakerService service, Meetin
     {
         // Each meeting the note-taker joins is paid for by the organisation, so it is not offered to personal accounts.
         if (actor.Individual) throw new DomainException(PersonalAccounts);
+        if (billing is not null) await billing.EnsureServiceAsync(actor, AppServices.Meet);
         var url = (b.MeetingUrl ?? "").Trim();
         var platform = MeetingPlatforms.Of(url)
             ?? throw new DomainException("Paste the meeting's join link (it starts with https://). The note-taker can join Zoom, Google Meet, Microsoft Teams and Webex meetings.");

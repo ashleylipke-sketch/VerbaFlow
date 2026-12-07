@@ -62,6 +62,19 @@ Also `Name`, `People`, `ExtraPerHour`, `StripePriceId`. Other settings:
 
 **Testing on your own computer:** the organisation starts on the Trial (2 hours a month). To keep testing without a limit, set `Billing:OrganisationPlan` to `basic`.
 
+## Plans with only some services
+VerbaFlow has five services: `dictate` (Dictate), `speech` (Speech), `meeting` (recording or importing a meeting), `meet` (the note-taker for online meetings, and calendar booking) and `widget` (every Widget: browser, Windows, Mac, phones). A plan includes all of them unless you limit it. Someone whose plan leaves a service out does not see it in the header, its pages say "Not in your plan", and VerbaFlow refuses to start anything new there (History `plan.service_refused`). Recordings made before stay open (find them with Search), and an unfinished dictation can still be finished.
+
+- **A plan for everyone on it** (for example a personal "Dictate only" Basic):
+  ```
+  dotnet user-secrets set "Billing:Plans:personal-basic:Services" "dictate"
+  dotnet user-secrets set "Billing:Plans:business:Services" "dictate,speech,widget"
+  ```
+  `all` (or removing the setting) puts everything back.
+- **One organisation:** VerbaFlow support ticks the services it pays for under **Set the organisation's plan** on its Plan page. For the first organisation fixed in settings: `Billing:OrganisationServices` (same comma list) beside `Billing:OrganisationPlan`.
+
+The Free plan and the organisation's Trial always include everything (limited by minutes only).
+
 ## Until Stripe is set up
 Choosing a personal plan opens a **pretend payment page**: nothing is charged and no card is asked for. "Manage the plan" opens a pretend page to cancel. The organisation's extra minutes are counted but not sent anywhere.
 

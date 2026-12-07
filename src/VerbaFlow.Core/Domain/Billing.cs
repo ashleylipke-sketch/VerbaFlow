@@ -8,8 +8,10 @@ namespace VerbaFlow.Core.Domain;
 /// added to the next invoice at <see cref="ExtraPerHour"/>. The organisation's Trial has no invoice, so it stops at its minutes.
 /// </summary>
 public sealed record Plan(string Id, string Name, int MinutesPerMonth, string Price, string? StripePriceId = null,
-    bool ForOrganisation = false, int? People = null, decimal? ExtraPerHour = null)
+    bool ForOrganisation = false, int? People = null, decimal? ExtraPerHour = null, IReadOnlyList<string>? Services = null)
 {
+    /// <summary>The parts of VerbaFlow the plan includes (<see cref="AppServices"/>); null means all of them.</summary>
+    public IReadOnlyList<string> Included => Services ?? AppServices.All;
     /// <summary>The plan an account is on when it pays for none: Free for personal accounts, Trial for the organisation.</summary>
     public bool Free => Id is Plans.FreeId or Plans.TrialId;
     /// <summary>Extra minutes are invoiced rather than refused (an organisation's paid subscription).</summary>
@@ -58,7 +60,7 @@ public sealed class Plans
 
     /// <summary>
     /// The default plans with any changes from settings (Billing:Plans:&lt;id&gt;:Name, MinutesPerMonth, Price, People, ExtraPerHour,
-    /// StripePriceId). Plans cannot be added or removed this way, only changed.
+    /// StripePriceId, Services: a comma list such as "dictate" or "dictate,speech,widget"; "all" for everything). Plans cannot be added or removed this way, only changed.
     /// </summary>
     public static Plans With(Func<string, string?> setting)
     {
@@ -74,6 +76,7 @@ public sealed class Plans
                 People = int.TryParse(S("People"), inv, out var n) && n > 0 ? n : p.People,
                 ExtraPerHour = decimal.TryParse(S("ExtraPerHour"), System.Globalization.NumberStyles.Number, inv, out var x) && x >= 0 && p.ForOrganisation && !p.Free ? x : p.ExtraPerHour,
                 StripePriceId = S("StripePriceId") ?? p.StripePriceId,
+                Services = AppServices.Parse(S("Services")) ?? p.Services,
             };
         }).ToList();
         return new Plans(all);
@@ -89,7 +92,40 @@ public enum PlanStatus { Active, PastDue, Cancelled }
 /// (the end of the month already paid for); until then they keep the plan they paid for.
 /// </summary>
 public sealed record PlanRecord(Guid AccountId, string PlanId, PlanStatus Status, string Service, string? CustomerId, string? SubscriptionId,
-    DateTimeOffset? PeriodEnd, bool CancelAtPeriodEnd, DateTimeOffset UpdatedAt, string? NextPlanId = null, DateTimeOffset? NextPlanFrom = null);
+    DateTimeOffset? PeriodEnd, bool CancelAtPeriodEnd, DateTimeOffset UpdatedAt, string? NextPlanId = null, DateTimeOffset? NextPlanFrom = null,
+    IReadOnlyList<string>? Services = null);
+
+/// <summary>
+/// The parts of VerbaFlow a plan can include. A plan (or an organisation's subscription, set by VerbaFlow support) can be limited to
+/// some of them, for someone who subscribes to Dictate only, say. Recordings already made stay open whatever the plan.
+/// </summary>
+public static class AppServices
+{
+    public const string Dictate = "dictate", Speech = "speech", Meeting = "meeting", Meet = "meet", Widget = "widget";
+    public static readonly IReadOnlyList<string> All = [Dictate, Speech, Meeting, Meet, Widget];
+
+    public static string NameOf(string service) => service switch
+    {
+        Dictate => "Dictate", Speech => "Speech", Meeting => "Meeting recording", Meet => "Online meetings", Widget => "the Widget", _ => service,
+    };
+
+    public static string Of(ItemMode mode) => mode switch { ItemMode.Dictate => Dictate, ItemMode.Speech => Speech, _ => Meeting };
+
+    /// <summary>A comma list from settings or a form: null when empty or "all"; unknown names are refused.</summary>
+    public static IReadOnlyList<string>? Parse(string? list)
+    {
+        if (string.IsNullOrWhiteSpace(list) || list.Trim().Equals("all", StringComparison.OrdinalIgnoreCase)) return null;
+        var names = list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => x.ToLowerInvariant()).Distinct().ToList();
+        if (names.FirstOrDefault(n => !All.Contains(n)) is { } bad)
+            throw new ArgumentException($"\"{bad}\" is not a VerbaFlow service. Use {string.Join(", ", All)}.");
+        return names.Count == 0 ? null : [.. All.Where(names.Contains)];
+    }
+
+    /// <summary>The sentence shown when a plan does not include a service.</summary>
+    public static string Refusal(string service, bool organisation) => organisation
+        ? $"Your organisation's plan does not include {NameOf(service)}. An administrator can ask VerbaFlow to add it."
+        : $"Your plan does not include {NameOf(service)}. Choose a plan that does on Your plan (More ▾).";
+}
 
 /// <summary>
 /// A personal account showed it belongs to a student: a code sent to a school, college or university email address was typed back.

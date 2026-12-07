@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type CalendarMeetingRow, type CalendarOverview, type MeetOverview, type NoteTakerRow } from '../api';
 import LanguagePicker from '../LanguagePicker';
-import { isIndividual } from '../whoami';
+import { isIndividual, hasService } from '../whoami';
 
 const ACTIVE = new Set(['Scheduled', 'Joining', 'WaitingToBeLetIn', 'Recording', 'MeetingEnded']);
 
@@ -65,7 +65,7 @@ function MeetPage() {
   return (
     <>
       <div className="card">
-        <p className="note"><a href="#/">← Meetings</a></p>
+        {hasService('meeting') && <p className="note"><a href="#/">← Meetings</a></p>}
         <h2>Record an online meeting</h2>
         <p className="note">Paste the join link of a Zoom, Google Meet, Microsoft Teams or Webex meeting. A participant
           called <strong>{o?.noteTakerName ?? 'VerbaFlow Notetaker'}</strong> joins, records the sound and the video, and posts a note in the

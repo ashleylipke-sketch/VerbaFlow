@@ -207,7 +207,9 @@ public sealed class LiveSessions(Stores stores, ILiveSpeech live, TimeProvider c
 
     public string EngineName => live.Name;
 
-    public async Task<(LiveSession Session, string Ticket)> StartAsync(User user, string? spokenLanguages, LiveTranscript? carryOn = null, int carryOnLengthMs = 0)
+    /// <param name="service">The part of VerbaFlow the live text is for (Speech mode or the Widget); the plan must include it.</param>
+    public async Task<(LiveSession Session, string Ticket)> StartAsync(User user, string? spokenLanguages, LiveTranscript? carryOn = null, int carryOnLengthMs = 0,
+        string service = AppServices.Speech)
     {
         Tidy();
         var languages = (spokenLanguages ?? "").Split(new[] { ',', '+' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -219,7 +221,11 @@ public sealed class LiveSessions(Stores stores, ILiveSpeech live, TimeProvider c
         if (languages.Length > SpokenLanguageCatalogue.MaxPerRecording)
             throw new DomainException($"Choose at most {SpokenLanguageCatalogue.MaxPerRecording} languages.");
         // A plan whose minutes are used up starts no new live speech (speech already under way is never cut off).
-        if (billing is not null) await billing.EnsureMinutesLeftAsync(user);
+        if (billing is not null)
+        {
+            await billing.EnsureServiceAsync(user, service);
+            await billing.EnsureMinutesLeftAsync(user);
+        }
         var (phrases, saved) = await DictationContext.LoadAsync(stores, user.Space);
         var s = new LiveSession { OwnerId = user.Id, Account = BillingAccounts.Of(user), Languages = languages, Engine = live.Name, Phrases = phrases, Saved = saved, LastUsed = clock.GetUtcNow() };
         if (carryOn is not null) s.Seed(carryOn, carryOnLengthMs);

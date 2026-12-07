@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, type UserView } from './api';
 import EmailSignIn from './EmailSignIn';
 import { getTestUser, microsoftName, setTestUser, showGoogleButton, signedIn, signInInfo, signInProblem, signInWithMicrosoft, signOut } from './auth';
-import { setIndividual } from './whoami';
+import { setIndividual, setServices, hasService, homePage, type Service } from './whoami';
+import NotInPlan from './NotInPlan';
 import { forgetReading, loadReading } from './reading';
 import { ReadAloudBar, ReadingRuler, SelectionReader } from './ReadAloud';
 import ReadingPage from './pages/Reading';
@@ -67,7 +68,7 @@ export default function App() {
   useEffect(() => {
     setMe(null);
     forgetReading();
-    if (way) api.me().then(m => { setIndividual(!!m.individual); setMe(m); loadReading(); }).catch(e => { setProblem(e.message); });
+    if (way) api.me().then(m => { setIndividual(!!m.individual); setServices(m.services); setMe(m); loadReading(); }).catch(e => { setProblem(e.message); });
   }, [way, getTestUser()]);
   const key = (u: UserView) => u.email.split('@')[0];
   const pickTest = (u: string) => { setTestUser(u); setProblem(''); setWay(signedIn()); };
@@ -78,6 +79,9 @@ export default function App() {
   const draft = path.match(/^\/dictate\/record\/([0-9a-f-]{36})$/);
   const carryOn = /^\/speech\/live\/([0-9a-f-]{36})$/.exec(path);
   const admin = me?.isAdmin;
+  // Parts of VerbaFlow the plan does not include are left out of the header, and their pages say so instead of offering them.
+  const has = (s: Service) => !me || hasService(s);
+  const only = (s: Service, page: ReactNode) => has(s) ? page : <NotInPlan service={s} />;
   const support = me?.isSupport;
   const google = useRef<HTMLDivElement>(null);
   const showSignIn = !way || !me;
@@ -89,13 +93,13 @@ export default function App() {
   return (
     <>
       <header className="top" ref={header}>
-        <h1 className="brand"><a href="#/dictate" aria-label="VerbaFlow"><img src="/logo.svg" alt="" width="30" height="30" /><span>Verba<b>Flow</b></span></a></h1>
+        <h1 className="brand"><a href={me ? homePage() : '#/dictate'} aria-label="VerbaFlow"><img src="/logo.svg" alt="" width="30" height="30" /><span>Verba<b>Flow</b></span></a></h1>
         <button className="menu-button" aria-expanded={menu} aria-controls="pages" onClick={() => setMenu(m => !m)}>{menu ? 'Close' : 'Menu'}</button>
         <nav id="pages" className={menu ? 'open' : ''}>
-          <a href="#/dictate" className={path.startsWith('/dictate') ? 'on' : ''}>Dictate</a>
-          <a href="#/speech" className={path.startsWith('/speech') ? 'on' : ''}>Speech</a>
-          <a href="#/" className={path === '/' || path === '/record' || path === '/import' || path === '/meet' ? 'on' : ''}>Meeting</a>
-          <a href="#/widget" className={path === '/widget' ? 'on' : ''}>Widget</a>
+          {has('dictate') && <a href="#/dictate" className={path.startsWith('/dictate') ? 'on' : ''}>Dictate</a>}
+          {has('speech') && <a href="#/speech" className={path.startsWith('/speech') ? 'on' : ''}>Speech</a>}
+          {(has('meeting') || has('meet')) && <a href={has('meeting') ? '#/' : '#/meet'} className={path === '/' || path === '/record' || path === '/import' || path === '/meet' ? 'on' : ''}>Meeting</a>}
+          {has('widget') && <a href="#/widget" className={path === '/widget' ? 'on' : ''}>Widget</a>}
           <a href="#/search" className={path.startsWith('/search') ? 'on' : ''}>Search</a>
           {me && <MoreMenu path={path} admin={!!admin} support={!!support} errors={!!me?.seesSupportErrors} lead={!!me?.runsDepartment} individual={!!me?.individual} />}
         </nav>
@@ -138,15 +142,15 @@ export default function App() {
         </div>
           : translation ? <TranslationPage key={translation[1] + translation[2]} id={translation[1]} lang={translation[2]} />
           : item ? <ItemPage id={item[1]} at={itemQuery.get('at') ? Number(itemQuery.get('at')) : undefined} seg={itemQuery.get('seg') ?? undefined} />
-          : path === '/record' ? <Record mode="meeting" />
-          : path === '/import' ? <Import mode="meeting" />
-          : draft ? <Dictate key={draft[1]} draftId={draft[1]} />
-          : path === '/dictate/record' ? <Dictate key="new" />
-          : path === '/dictate/import' ? <Import key="dictate" mode="dictate" />
-          : path === '/dictate' ? <Dashboard key="dictate" mode="dictate" />
-          : carryOn ? <Speech key={carryOn[1]} draftId={carryOn[1]} />
-          : path === '/speech/live' ? <Speech key="new" />
-          : path === '/speech' ? <Dashboard key="speech" mode="speech" />
+          : path === '/record' ? only('meeting', <Record mode="meeting" />)
+          : path === '/import' ? only('meeting', <Import mode="meeting" />)
+          : draft ? only('dictate', <Dictate key={draft[1]} draftId={draft[1]} />)
+          : path === '/dictate/record' ? only('dictate', <Dictate key="new" />)
+          : path === '/dictate/import' ? only('dictate', <Import key="dictate" mode="dictate" />)
+          : path === '/dictate' ? only('dictate', <Dashboard key="dictate" mode="dictate" />)
+          : carryOn ? only('speech', <Speech key={carryOn[1]} draftId={carryOn[1]} />)
+          : path === '/speech/live' ? only('speech', <Speech key="new" />)
+          : path === '/speech' ? only('speech', <Dashboard key="speech" mode="speech" />)
           : path === '/reopen' ? <Reopen />
           : path === '/vocabulary' ? <Vocabulary />
           : path === '/saved-text' ? <SavedTextPage />
@@ -158,7 +162,7 @@ export default function App() {
           : path === '/reading' ? <ReadingPage />
           : path === '/sign-off' ? <SignOffCard />
           : path === '/voice' ? <VoicePage />
-          : path === '/widget' ? <WidgetPage />
+          : path === '/widget' ? only('widget', <WidgetPage />)
           : path === '/retention' ? <RetentionPage />
           : path === '/workload' ? <WorkloadPage />
           : path.startsWith('/plan/pretend-pay/') ? <PretendPay reference={path.slice('/plan/pretend-pay/'.length)} />
@@ -168,10 +172,15 @@ export default function App() {
           : path === '/organisations' ? <Organisations />
           : path === '/departments' ? <DepartmentsPage />
           : path.startsWith('/search') ? <SearchPage key={path} query={new URLSearchParams(path.split('?')[1] ?? '')} />
-          : path === '/meet' ? <Meet />
+          : path === '/meet' ? only('meet', <Meet />)
           : path.startsWith('/link-widget') ? <LinkWidget code={new URLSearchParams(path.split('?')[1] ?? '').get('code') ?? ''} />
           : path === '/support' ? <Support />
-          : <Dashboard key="meeting" mode="meeting" />}
+          : has('meeting') ? <Dashboard key="meeting" mode="meeting" />
+          : has('dictate') ? <Dashboard key="dictate" mode="dictate" />
+          : has('speech') ? <Dashboard key="speech" mode="speech" />
+          : has('widget') ? <WidgetPage />
+          : has('meet') ? <Meet />
+          : <NotInPlan service="meeting" />}
       </main>
       {me && <><ReadAloudBar /><SelectionReader /><ReadingRuler /></>}
     </>

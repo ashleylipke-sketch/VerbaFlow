@@ -56,7 +56,7 @@ export type NotificationList = { unread: number; items: NotificationRow[] };
 export type NotificationSettings = { hasEmail: boolean; email: string | null; emailReal: boolean; groups: { key: string; label: string; email: boolean }[] };
 export type BulkResult = { id: string; name: string; done: boolean; problem: string | null };
 export type UserView = { id: string; name: string; email: string; isAdmin: boolean; isSupport: boolean; runsDepartment?: boolean; departments?: string[]; individual?: boolean;
-  organisation?: string | null; severalOrganisations?: boolean; seesSupportErrors?: boolean };
+  organisation?: string | null; severalOrganisations?: boolean; seesSupportErrors?: boolean; services?: string[] };
 export type OrganisationRow = { id: string; name: string; tenantId: string | null; first: boolean; people: number; admins: number; plan: string; createdAt: string | null };
 export type SupportError = { id: string; reference: string; area: string; kind: string; itemId: string | null; detail: string; at: string };
 export type AuditEvent = { seq: number; at: string; actorId: string | null; capacity: string; type: string; details: string; hash: string };
@@ -127,7 +127,7 @@ export type Workload = {
 };
 
 export type PlanOption = { id: string; name: string; minutesPerMonth: number; price: string; people: number | null; extra: string | null; current: boolean;
-  switch: 'now' | 'renewal' | null; studentCheckNeeded: boolean; next: boolean };
+  switch: 'now' | 'renewal' | null; studentCheckNeeded: boolean; next: boolean; services: string[] };
 export type PlanView = {
   organisation: boolean; planId: string; planName: string; price: string; minutesPerMonth: number; people: number | null; extra: string | null;
   minutesUsed: number; minutesLeft: number; extraMinutes: number; extraCharge: string | null; resetsOn: string; status: string; warning: string | null;
@@ -135,6 +135,7 @@ export type PlanView = {
   plans: PlanOption[]; recent: { at: string; what: string; who: string | null; seconds: number; itemId: string | null }[]; peopleThisMonth: number | null;
   canChange: boolean; nextPlanName: string | null; nextPlanFrom: string | null;
   student: { domain: string; until: string; askAgain: boolean; runOut: boolean } | null;
+  services: string[]; ownServices: string[] | null;
 };
 
 export const api = {
@@ -144,7 +145,7 @@ export const api = {
   planChange: (plan: string) => call<PlanView>('POST', '/plan/change', { plan }),
   studentStart: (email: string) => call<{ sent: boolean }>('POST', '/plan/student/start', { email }),
   studentFinish: (email: string, code: string) => call<PlanView>('POST', '/plan/student/finish', { email, code }),
-  setOrganisationPlan: (plan: string, customerId: string, organisation?: string) => call<PlanView>('POST', '/plan/organisation', { plan, customerId, organisation }),
+  setOrganisationPlan: (plan: string, customerId: string, organisation?: string, services?: string[] | null) => call<PlanView>('POST', '/plan/organisation', { plan, customerId, organisation, services }),
   organisations: () => call<OrganisationRow[]>('GET', '/organisations'),
   addOrganisation: (name: string, tenantId: string) => call<unknown>('POST', '/organisations', { name, tenantId }),
   changeOrganisation: (id: string, name: string, tenantId: string) => call<unknown>('PUT', `/organisations/${id}`, { name, tenantId }),

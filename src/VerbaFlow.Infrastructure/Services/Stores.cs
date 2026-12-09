@@ -77,6 +77,8 @@ public sealed class Stores
     public DocTable<VoiceProfile> VoiceProfiles { get; }
     public DocTable<ReadingSupport> ReadingSupport { get; }
     public DocTable<SimplerWording> SimplerWording { get; }
+    /// <summary>Links to watch or download a recording, sent to people outside VerbaFlow.</summary>
+    public DocTable<RecordingShare> RecordingShares { get; }
     public string VoiceRoot { get; }
     public AuditLog Audit { get; }
     public FileMediaStore Media { get; }
@@ -126,6 +128,7 @@ public sealed class Stores
         VoiceProfiles = new(db, "doc_voice_profiles");
         ReadingSupport = new(db, "doc_reading_support");
         SimplerWording = new(db, "doc_simpler_wording");
+        RecordingShares = new(db, "doc_recording_shares");
         VoiceRoot = Path.Combine(mediaRoot, "voices");
         Audit = new(db, clock);
         Media = new(mediaRoot, MediaAssets, clock);

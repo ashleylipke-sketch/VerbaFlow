@@ -252,7 +252,8 @@ export default function ItemPage({ id, at, seg }: { id: string; at?: number; seg
           <h2>{r.name} {r.tags.map(x => <span key={x} className="tag">{x}</span>)}</h2>
           <div className="item-head-side">
             <DueDate key={r.dueDate ?? ''} id={id} due={r.dueDate} done={r.statusCode === 'Completed' || r.statusCode === 'Purged'} canSet={!!d.canSetDueDate} onDone={load} />
-            {d.canExport && t && <ExportMenu id={id} approved={approved} dictate={dictate} documentType={d.documentType} onDone={load} />}
+            {d.canExport && t && <ExportMenu id={id} approved={approved} dictate={dictate} documentType={d.documentType} onDone={load}
+            recording={!removed && !!audioUrl} video={d.video} />}
           </div>
         </div>
         <div className="note">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, saveFile, type ExportCheck, type Letterhead, type MinutesTemplates, type Translations } from './api';
+import { api, saveFile, type ExportCheck, type Letterhead, type MinutesTemplates, type RecordingShares, type Translations } from './api';
 import { letterheadNote } from './letterheadNote';
 import { askOutlookPermission, gmailMailToken, NeedsPermission, outlookMailToken, prepareGoogle } from './auth';
 
@@ -15,8 +15,10 @@ export const exportParts = [
 type Format = 'docx' | 'pdf';
 
 /** The Export button at the top of a meeting: opens a menu to pick what goes in, then download, preview or email it. */
-export function ExportMenu({ id, approved, dictate = false, documentType = null, onDone, language: startLanguage = '' }:
-  { id: string; approved: boolean; dictate?: boolean; documentType?: string | null; onDone: () => void; language?: string }) {
+export function ExportMenu({ id, approved, dictate = false, documentType = null, onDone, language: startLanguage = '', recording = false, video = false }:
+  { id: string; approved: boolean; dictate?: boolean; documentType?: string | null; onDone: () => void; language?: string;
+    /** The item has a sound or video recording, so an email may carry a link to watch or download it (if this person may send one). */
+    recording?: boolean; video?: boolean }) {
   const [open, setOpen] = useState(false);
   const [parts, setParts] = useState<string[]>(exportParts.map(p => p.key));
   const [busy, setBusy] = useState(false);
@@ -42,6 +44,29 @@ export function ExportMenu({ id, approved, dictate = false, documentType = null,
     if (open) api.get<Translations>(`/items/${id}/translations`).then(setTranslations).catch(() => setTranslations(null));
   }, [open, id]);
   const ready = translations?.translations.filter(t => t.upToDate) ?? [];
+  // A link in the email lets the people it goes to watch or download the recording without signing in.
+  const [withLink, setWithLink] = useState(false);
+  const [shares, setShares] = useState<RecordingShares | null>(null);
+  const loadShares = () => api.shares(id).then(setShares).catch(() => setShares(null));
+  useEffect(() => { if (open && panel === 'email' && recording) loadShares(); }, [open, panel, recording, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const link = recording && !!shares && withLink;
+  const thing = video ? 'video' : 'recording';
+  const linkTick = recording && shares && <div className="share-link">
+    <label className="check"><input type="checkbox" checked={withLink} onChange={e => setWithLink(e.target.checked)} />{' '}
+      Include a link to watch or download the {thing}{` (works for ${shares.days} days)`}</label>
+    {withLink && shares.onlyThisComputer && <p className="note warn">VerbaFlow is only running on this computer at the moment, so people you send
+      the link to cannot open it yet. It works for them once VerbaFlow is online.</p>}
+    {withLink && <p className="note">Anyone with the link can watch it, so send it only to the people who should see it. Each opening is recorded in the History.</p>}
+    {shares.links.length > 0 && <details>
+      <summary>Links sent so far ({shares.links.filter(l => l.works).length} working)</summary>
+      <ul className="share-list">{shares.links.map(l => <li key={l.id}>
+        {new Date(l.createdAt).toLocaleDateString()} by {l.by}{l.recipients > 0 ? `, to ${l.recipients} ${l.recipients === 1 ? 'person' : 'people'}` : ', in an email you wrote'}
+        {l.works ? <> · works until {new Date(l.until).toLocaleDateString()}
+          {l.canStop && <> <button className="link" disabled={busy} onClick={() => act(async () => { await api.stopShare(id, l.id); await loadShares(); })}>Stop this link</button></>}</>
+          : <> · stopped</>}
+      </li>)}</ul>
+    </details>}
+  </div>;
   // Outlook drafts: offered when the person signed in with Microsoft and VerbaFlow can reach their mailbox.
   // Outlook.com (personal Microsoft accounts) and Gmail: the browser asks for permission and VerbaFlow makes the draft once.
   const [outlook, setOutlook] = useState(false);
@@ -58,7 +83,7 @@ export function ExportMenu({ id, approved, dictate = false, documentType = null,
     let t: string;
     try { t = await token; } catch (e) { if (e instanceof NeedsPermission) { setAskOutlook(true); throw e; } throw e; }
     setAskOutlook(false);
-    setDrafted({ ...await api.ownDraft(id, 'outlook', t, format, parts, tid, tr), where: 'Outlook' });
+    setDrafted({ ...await api.ownDraft(id, 'outlook', t, format, parts, tid, tr, link), where: 'Outlook' });
   });
   const tr = ready.some(t => t.language === language) ? language : undefined;
   // Meetings: the minutes templates admins have made; the default one is chosen, with its ticked parts.
@@ -97,7 +122,7 @@ export function ExportMenu({ id, approved, dictate = false, documentType = null,
   const toggle = (k: string) => setParts(p => p.includes(k) ? p.filter(x => x !== k) : shown.map(x => x.key).filter(x => x === k || p.includes(x)));
   const act = async (fn: () => Promise<unknown>) => {
     setError(''); setBusy(true);
-    try { await fn(); onDone(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    try { await fn(); onDone(); if (link) loadShares(); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
   const preview = () => {
     // The tab is opened straight away (browsers block tabs opened later), then filled once the PDF arrives.
@@ -173,10 +198,11 @@ export function ExportMenu({ id, approved, dictate = false, documentType = null,
           <p className="note">{outlook || outlookOwn || gmail
             ? <>Puts a new email in your {outlook || outlookOwn ? 'Outlook' : 'Gmail'}{(outlook || outlookOwn) && gmail ? ' or Gmail' : ''} <strong>Drafts</strong> folder with the {dictate ? 'dictation' : 'minutes'} attached. Open it there, choose the people and send.</>
             : <>Opens a new email in your own email program, from your own account, with the {dictate ? 'dictation' : 'minutes'} attached. Choose the people there.</>}</p>
+          {linkTick}
           <div className="actions">{formatPicker}
             {outlook && <button className="primary" disabled={busy || none} onClick={() => act(async () => {
               setInfo(''); setDrafted(null);
-              setDrafted({ ...await api.outlookDraft(id, format, parts, tid, tr), where: 'Outlook' });
+              setDrafted({ ...await api.outlookDraft(id, format, parts, tid, tr, link), where: 'Outlook' });
             })}>{busy ? 'Putting it in your drafts…' : 'Put it in my Outlook drafts'}</button>}
             {outlookOwn && !askOutlook && <button className="primary" disabled={busy || none} onClick={() => toOutlookCom(outlookMailToken())}>
               {busy ? 'Putting it in your drafts…' : 'Put it in my Outlook drafts'}</button>}
@@ -186,12 +212,12 @@ export function ExportMenu({ id, approved, dictate = false, documentType = null,
               const token = gmailMailToken(); // straight from the click, so the browser lets Google's window open
               act(async () => {
                 setInfo(''); setDrafted(null);
-                setDrafted({ ...await api.ownDraft(id, 'gmail', await token, format, parts, tid, tr), where: 'Gmail' });
+                setDrafted({ ...await api.ownDraft(id, 'gmail', await token, format, parts, tid, tr, link), where: 'Gmail' });
               });
             }}>{busy ? 'Putting it in your drafts…' : 'Put it in my Gmail drafts'}</button>}
             <button disabled={busy || none} onClick={() => act(async () => {
               setDrafted(null);
-              saveFile(await api.exportFile(id, format, parts, 'draft', tid, tr));
+              saveFile(await api.exportFile(id, format, parts, 'draft', tid, tr, link));
               setInfo('An email file has been downloaded. Open it (click it in your browser\'s downloads) and it appears as a new email in Outlook.');
             })}>{outlook || outlookOwn || gmail ? 'Or download it as an email file' : 'Open a new email'}</button></div>
           {askOutlook && <p className="note">Microsoft asks you once to agree that VerbaFlow may put drafts in your mailbox. VerbaFlow uses it only to make the drafts you ask for.</p>}
@@ -205,10 +231,11 @@ export function ExportMenu({ id, approved, dictate = false, documentType = null,
             <input type="text" value={mailTo} onChange={e => { setMailTo(e.target.value); setMailSent(''); }} placeholder="name@example.com" /></label></div>
           <div className="field"><label>Message (optional)<br />
             <textarea rows={3} maxLength={2000} value={mailNote} onChange={e => setMailNote(e.target.value)} /></label></div>
+          {linkTick}
           <div className="actions">{formatPicker}
             <button disabled={busy || none || !mailTo.trim()} onClick={() => act(async () => {
               setMailSent('');
-              const r = await api.emailMinutes(id, format, mailTo, mailNote, parts, tid, tr);
+              const r = await api.emailMinutes(id, format, mailTo, mailNote, parts, tid, tr, link);
               setMailSent(r.message); setMailTo(''); setMailNote('');
             })}>{busy ? 'Sending…' : 'Send email'}</button></div>
           <p className="note">Sent by VerbaFlow as an attachment; the history records who it went to. Replies go to you.</p>

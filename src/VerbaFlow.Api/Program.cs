@@ -255,6 +255,9 @@ builder.Services.AddSingleton<NoteService>();
 builder.Services.AddSingleton<CommentService>();
 // Where VerbaFlow can be opened, for the link in notification emails.
 var siteAddress = builder.Configuration["Notifications:SiteAddress"] is { Length: > 0 } site ? site : "http://localhost:5044";
+// Links that let people outside VerbaFlow watch or download a recording (sent in an email with the minutes).
+builder.Services.AddSingleton(sp => new RecordingShares(sp.GetRequiredService<Stores>(), sp.GetRequiredService<TimeProvider>(), siteAddress,
+    int.TryParse(builder.Configuration["Sharing:LinkDays"], out var shareDays) ? shareDays : 30));
 builder.Services.AddSingleton(sp => new NotificationService(sp.GetRequiredService<Stores>(), sp.GetRequiredService<IEmailSender>(),
     sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<FailureReporter>(), siteAddress));
 if (!string.Equals(builder.Configuration["Notifications:Worker"], "false", StringComparison.OrdinalIgnoreCase)) builder.Services.AddHostedService<NotificationWorker>();
@@ -423,6 +426,7 @@ api.MapCommentEndpoints();
 app.MapBillingEndpoints(api);
 app.MapLiveSocket();
 app.MapPlayback();
+app.MapSharedRecordings();
 app.MapFallbackToFile("index.html");
 
 app.Run();

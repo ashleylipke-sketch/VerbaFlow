@@ -228,9 +228,9 @@ export const api = {
   checkExport: (id: string, file: File) => { const f = new FormData(); f.append('file', file); return call<ExportCheck>('POST', `/items/${id}/export/check`, f); },
   /** Downloads the minutes as Word or PDF and saves them under the name the server gives. */
   /** Fetches an export (the file itself, or an unsent email with it attached) with the name the server gives. */
-  async exportFile(id: string, format: 'docx' | 'pdf', parts: string[], kind: 'export' | 'draft' | 'share' = 'export', template?: string, translation?: string): Promise<File> {
+  async exportFile(id: string, format: 'docx' | 'pdf', parts: string[], kind: 'export' | 'draft' | 'share' = 'export', template?: string, translation?: string, recording = false): Promise<File> {
     const path = kind === 'draft' ? 'export/draft' : 'export';
-    const res = await fetch(`/api/items/${id}/${path}?format=${format}&parts=${parts.join(',')}${kind === 'share' ? '&purpose=share' : ''}${tpl(template, translation)}`, { headers: await authHeaders() });
+    const res = await fetch(`/api/items/${id}/${path}?format=${format}&parts=${parts.join(',')}${kind === 'share' ? '&purpose=share' : ''}${tpl(template, translation)}${kind === 'draft' && recording ? '&recording=true' : ''}`, { headers: await authHeaders() });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
     const cd = res.headers.get('Content-Disposition') ?? '';
     const name = /filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1] ?? /filename="?([^";]+)"?/i.exec(cd)?.[1] ?? `meeting.${format}`;
@@ -247,16 +247,19 @@ export const api = {
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText);
     return res.blob();
   },
-  emailMinutes: (id: string, format: 'docx' | 'pdf', to: string, note: string, parts: string[], template?: string, translation?: string) =>
+  emailMinutes: (id: string, format: 'docx' | 'pdf', to: string, note: string, parts: string[], template?: string, translation?: string, recording = false) =>
     call<{ message: string }>('POST', `/items/${id}/export/email`, { format, to, note: note.trim() || null, parts: parts.join(','), template: template || null,
-      translation: translation || null }),
+      translation: translation || null, recording }),
   mailDrafts: () => call<{ available: boolean; outlookOwn: boolean; gmail: boolean }>('GET', '/mail-drafts'),
-  ownDraft: (id: string, service: 'outlook' | 'gmail', mailToken: string, format: 'docx' | 'pdf', parts: string[], template?: string, translation?: string) =>
+  ownDraft: (id: string, service: 'outlook' | 'gmail', mailToken: string, format: 'docx' | 'pdf', parts: string[], template?: string, translation?: string, recording = false) =>
     call<{ webLink: string | null }>('POST', `/items/${id}/export/own-draft`, { service, mailToken, format, parts: parts.join(','), template: template || null,
-      translation: translation || null }),
-  outlookDraft: (id: string, format: 'docx' | 'pdf', parts: string[], template?: string, translation?: string) =>
+      translation: translation || null, recording }),
+  outlookDraft: (id: string, format: 'docx' | 'pdf', parts: string[], template?: string, translation?: string, recording = false) =>
     call<{ webLink: string | null }>('POST', `/items/${id}/export/outlook`, { format, parts: parts.join(','), template: template || null,
-      translation: translation || null }),
+      translation: translation || null, recording }),
+  /** Links sent so far that let people outside VerbaFlow watch or download this recording. */
+  shares: (id: string) => call<RecordingShares>('GET', `/items/${id}/shares`),
+  stopShare: (id: string, shareId: string) => call<void>('POST', `/items/${id}/shares/${shareId}/stop`),
   workload: (mode: string, days: number, department: string) =>
     call<Workload>('GET', `/workload?mode=${mode}&days=${days}${department ? `&department=${encodeURIComponent(department)}` : ''}`),
   emailService: () => call<{ real: boolean; sender: string | null; yourEmail: string | null }>('GET', '/email-service'),
@@ -314,3 +317,7 @@ export type TranslationPage = {
   summary: string | null; summaryTranslated: string | null; actions: string[]; actionsTranslated: string[];
   minutes: string | null; minutesTranslated: string | null; tone: string | null; toneTranslated: string | null; lines: TranslatedLine[];
 };
+
+/** A link sent by email that lets someone outside VerbaFlow watch or download the recording. */
+export type ShareLink = { id: string; by: string; createdAt: string; until: string; via: string; recipients: number; works: boolean; canStop: boolean };
+export type RecordingShares = { links: ShareLink[]; days: number; onlyThisComputer: boolean };

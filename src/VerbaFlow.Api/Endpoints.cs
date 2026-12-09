@@ -35,8 +35,8 @@ public static class Endpoints
     internal static ItemMode ModeOf(string? mode) => string.IsNullOrWhiteSpace(mode) ? ItemMode.Meeting
         : mode.Trim().ToLowerInvariant() switch { "dictate" => ItemMode.Dictate, "speech" => ItemMode.Speech, "meeting" => ItemMode.Meeting, _ => throw new DomainException("Unknown mode.") };
 
-    public sealed record OwnDraftBody(string? Service, string? MailToken, string? Format, string? Parts = null, string? Template = null, string? Translation = null);
-    public sealed record EmailBody(string? Format, string? To, string? Note, string? Parts = null, string? Template = null, string? Translation = null);
+    public sealed record OwnDraftBody(string? Service, string? MailToken, string? Format, string? Parts = null, string? Template = null, string? Translation = null, bool Recording = false);
+    public sealed record EmailBody(string? Format, string? To, string? Note, string? Parts = null, string? Template = null, string? Translation = null, bool Recording = false);
     public sealed record TranslateBody(string? Language);
     public sealed record NameBody(string Name);
     public sealed record TermBody(string Text, string? Note);
@@ -449,25 +449,30 @@ public static class Endpoints
             return preview == true ? Results.File(file.Content, file.ContentType) : Results.File(file.Content, file.ContentType, file.FileName);
         });
         // A new, unsent email (.eml) with the file attached, to open in the person's own email program.
-        api.MapGet("/items/{id:guid}/export/draft", async (HttpContext h, ExportService s, Guid id, string? format, string? parts, string? template, string? translation) =>
+        api.MapGet("/items/{id:guid}/export/draft", async (HttpContext h, ExportService s, Guid id, string? format, string? parts, string? template, string? translation, bool? recording) =>
         {
-            var file = await s.DraftAsync(h.Current(), id, format ?? "pdf", parts, template, translation);
+            var file = await s.DraftAsync(h.Current(), id, format ?? "pdf", parts, template, translation, recording == true);
             return Results.File(file.Content, file.ContentType, file.FileName);
         });
         api.MapPost("/items/{id:guid}/export/email", async (HttpContext h, ExportService s, Guid id, EmailBody b, CancellationToken ct) =>
-            new { message = await s.EmailAsync(h.Current(), id, b.Format ?? "pdf", b.To ?? "", b.Note, ct, b.Parts, b.Template, b.Translation) });
+            new { message = await s.EmailAsync(h.Current(), id, b.Format ?? "pdf", b.To ?? "", b.Note, ct, b.Parts, b.Template, b.Translation, b.Recording) });
+        // Links that let people outside VerbaFlow watch or download the recording: the ones made so far, and stopping one.
+        api.MapGet("/items/{id:guid}/shares", async (HttpContext h, RecordingShares r, Guid id) =>
+            new { links = await r.ListAsync(h.Current(), id), days = r.Days, onlyThisComputer = r.OnlyThisComputer });
+        api.MapPost("/items/{id:guid}/shares/{shareId:guid}/stop", async (HttpContext h, RecordingShares r, Guid id, Guid shareId) =>
+        { await r.StopAsync(h.Current(), id, shareId); return Results.NoContent(); });
         // Outlook drafts: the file goes into the person's own Drafts folder, made as them through Microsoft Graph.
         api.MapGet("/mail-drafts", (HttpContext h, ExportService s) => s.OwnDrafts(h.Current()) is var own
             ? new { available = s.CanDraftInOutlook(h.Current(), BearerToken(h)), outlookOwn = own.Outlook, gmail = own.Gmail } : null);
         // Outlook.com and Gmail drafts: the person's own browser gets the mail permission and sends it here once.
         api.MapPost("/items/{id:guid}/export/own-draft", async (HttpContext h, ExportService s, Guid id, OwnDraftBody b, CancellationToken ct) =>
         {
-            var d = await s.OwnDraftAsync(h.Current(), b.Service ?? "", b.MailToken, id, b.Format ?? "pdf", b.Parts, b.Template, b.Translation, ct);
+            var d = await s.OwnDraftAsync(h.Current(), b.Service ?? "", b.MailToken, id, b.Format ?? "pdf", b.Parts, b.Template, b.Translation, ct, b.Recording);
             return new { webLink = d.WebLink };
         });
         api.MapPost("/items/{id:guid}/export/outlook", async (HttpContext h, ExportService s, Guid id, EmailBody b, CancellationToken ct) =>
         {
-            var d = await s.OutlookDraftAsync(h.Current(), BearerToken(h), id, b.Format ?? "pdf", b.Parts, b.Template, b.Translation, ct);
+            var d = await s.OutlookDraftAsync(h.Current(), BearerToken(h), id, b.Format ?? "pdf", b.Parts, b.Template, b.Translation, ct, b.Recording);
             return new { webLink = d.WebLink };
         });
         api.MapPost("/items/{id:guid}/export/check", async (HttpContext h, ExportService s, Guid id, CancellationToken ct) =>

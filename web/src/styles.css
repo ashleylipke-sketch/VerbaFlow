@@ -66,6 +66,12 @@ del { text-decoration:line-through; color:var(--del); }
 .menu-items button { text-align:left; }
 .menu-sub { border-top:1px solid var(--line); margin-top:10px; padding-top:10px; }
 .menu-sub .field input, .menu-sub textarea { width:100%; box-sizing:border-box; }
+.share-link { margin:8px 0; }
+.share-link .check { display:flex; align-items:flex-start; gap:6px; }
+.share-link .check input { margin-top:3px; }
+.share-list { margin:6px 0 0; padding-left:18px; font-size:.9em; }
+.share-list li { margin:3px 0; }
+.share-link .warn { color:var(--warn); }
 @media (max-width: 600px) { .menu-panel { position:fixed; left:16px; right:16px; top:auto; bottom:16px; width:auto; max-height:80vh; overflow:auto; } }
 .btn.primary { background:var(--brand); color:var(--brand-ink); border-color:var(--brand); }
 .pair { display:flex; gap:12px; flex-wrap:wrap; } .pair > .field { flex:1 1 220px; min-width:0; } .pair input { width:100%; box-sizing:border-box; }

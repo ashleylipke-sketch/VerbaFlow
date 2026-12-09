@@ -27,8 +27,20 @@ public sealed record ExportCheck(bool Matches, string Message, string Sha256, Da
 /// or a test certificate made on this computer until there is one. The fingerprint is taken after signing.
 /// </summary>
 public sealed class ExportService(Stores stores, TimeProvider clock, IEmailSender? email = null, FailureReporter? reporter = null,
-    PdfSigner? signer = null, IMailDrafts? drafts = null, IOwnMailDrafts? ownDrafts = null)
+    PdfSigner? signer = null, IMailDrafts? drafts = null, IOwnMailDrafts? ownDrafts = null, RecordingShares? shares = null)
 {
+    /// <summary>
+    /// With <paramref name="with"/>: a new link to watch or download the recording, and the lines that put it in the email.
+    /// The person must be allowed to download the recording.
+    /// </summary>
+    private async Task<(SharedLink? Link, string Lines)> RecordingLinkAsync(User actor, Item item, bool with, string via, int recipients)
+    {
+        if (!with) return (null, "");
+        if (shares is null) throw new DomainException("Sending a link to the recording is not available.");
+        var link = await shares.CreateAsync(actor, item.Id, via, recipients);
+        return (link, await shares.EmailLinesAsync(item, link));
+    }
+
     /// <summary>The most people one email can go to.</summary>
     public const int MaxRecipients = 10;
 
@@ -45,14 +57,16 @@ public sealed class ExportService(Stores stores, TimeProvider clock, IEmailSende
     /// address. The recipients, the file's fingerprint and the mail service's reference go into the audit trail.
     /// </summary>
     public async Task<string> EmailAsync(User actor, Guid id, string format, string recipients, string? note, CancellationToken ct = default,
-        string? parts = null, string? template = null, string? translation = null)
+        string? parts = null, string? template = null, string? translation = null, bool withRecording = false)
     {
         if (email is null) throw new DomainException("Email is not available.");
         var to = ParseRecipients(recipients);
         var chosen = ExportParts.Parse(parts);
         if (note is { Length: > 2000 }) throw new DomainException("The message is too long. Keep it under 2,000 characters.");
         var (file, record, item) = await CreateAsync(actor, id, format, "email", chosen, template, translation);
+        var (link, linkLines) = await RecordingLinkAsync(actor, item, withRecording, "email", to.Count);
         var text = $"Please find attached {What(item)} \"{item.Name}\" ({record.Marker.ToLowerInvariant()}).\r\n"
+            + linkLines
             + $"Sent by {actor.Name} using VerbaFlow.\r\n"
             + (string.IsNullOrWhiteSpace(note) ? "" : $"\r\nMessage from {actor.Name}:\r\n{note.Trim()}\r\n")
             + "\r\nTo confirm this file has not been changed, the sender can check it with \"Check an exported file\" in VerbaFlow.\r\n";
@@ -67,13 +81,15 @@ public sealed class ExportService(Stores stores, TimeProvider clock, IEmailSende
         {
             // The person sees a plain sentence and a reference; the technical detail goes to support only.
             var failure = await reporter.ReportAsync("email", id, ex);
+            if (link is not null) await shares!.ForgetAsync(link.Id);
             await stores.Audit.AppendAsync(actor.Id, Capacity(actor, item), "speak", id, "email.failed",
                 AuditChain.Details(("to", string.Join(", ", to)), ("kind", failure.Kind.ToString()), ("reference", failure.Reference)));
             throw new DomainException(failure.UserMessage);
         }
         await stores.Audit.AppendAsync(actor.Id, Capacity(actor, item), "speak", id, "item.emailed",
             AuditChain.Details(("to", string.Join(", ", to)), ("format", record.Format), ("marker", record.Marker), ("sha256", record.Sha256),
-                ("withMessage", !string.IsNullOrWhiteSpace(note)), ("mailService", email.Name), ("mailReference", reference)));
+                ("withMessage", !string.IsNullOrWhiteSpace(note)), ("mailService", email.Name), ("mailReference", reference),
+                ("recordingLink", link?.Id)));
         return $"Sent to {string.Join(", ", to)}.";
     }
 
@@ -82,10 +98,12 @@ public sealed class ExportService(Stores stores, TimeProvider clock, IEmailSende
     /// opens it as a draft from their account). They choose the addressees there, so VerbaFlow does not know who it goes to;
     /// the file's fingerprint is still recorded, so a recipient's copy can be checked.
     /// </summary>
-    public async Task<ExportFile> DraftAsync(User actor, Guid id, string format, string? parts = null, string? template = null, string? translation = null)
+    public async Task<ExportFile> DraftAsync(User actor, Guid id, string format, string? parts = null, string? template = null, string? translation = null,
+        bool withRecording = false)
     {
         var (file, record, item) = await CreateAsync(actor, id, format, "email-draft", ExportParts.Parse(parts), template, translation);
-        var text = $"Please find attached {What(item)} \"{item.Name}\" ({record.Marker.ToLowerInvariant()}).\r\n"
+        var (_, linkLines) = await RecordingLinkAsync(actor, item, withRecording, "email-draft", 0);
+        var text = $"Please find attached {What(item)} \"{item.Name}\" ({record.Marker.ToLowerInvariant()}).\r\n" + linkLines
             + "\r\nTo confirm the file has not been changed, it can be checked with \"Check an exported file\" in VerbaFlow.\r\n";
         var eml = EmlWriter.Write(new EmailMessage([], Subject(item, record), text, [new EmailAttachment(file.FileName, file.ContentType, file.Content)]), draft: true);
         return new ExportFile(eml, "message/rfc822", Path.ChangeExtension(file.FileName, ".eml"));
@@ -102,12 +120,12 @@ public sealed class ExportService(Stores stores, TimeProvider clock, IEmailSende
     /// </summary>
     /// <param name="userToken">The person's Microsoft sign-in token, which the mail service exchanges to act as them.</param>
     public async Task<MailDraft> OutlookDraftAsync(User actor, string? userToken, Guid id, string format, string? parts = null, string? template = null,
-        string? translation = null, CancellationToken ct = default)
+        string? translation = null, CancellationToken ct = default, bool withRecording = false)
     {
         if (!CanDraftInOutlook(actor, userToken)) throw new DomainException("Putting emails in your Outlook drafts needs a Microsoft sign-in. Use Open a new email instead.");
         return await MailDraftAsync(actor, id, format, parts, template, translation, "outlook-draft", "item.outlook_draft", "outlook_draft.failed", drafts.Name,
             "Your Microsoft account has no Outlook mailbox VerbaFlow can reach, so the draft could not be made. Use Open a new email instead.",
-            m => drafts.CreateAsync(actor, userToken, m, ct));
+            m => drafts.CreateAsync(actor, userToken, m, ct), withRecording);
     }
 
     /// <summary>Whether this person can have drafts made with their own browser's mail permission: Outlook.com (a personal Microsoft account) and Gmail.</summary>
@@ -119,7 +137,7 @@ public sealed class ExportService(Stores stores, TimeProvider clock, IEmailSende
     /// (owner asked for other providers, 2026-11-06). The permission is used once and never kept.
     /// </summary>
     public async Task<MailDraft> OwnDraftAsync(User actor, string service, string? mailToken, Guid id, string format, string? parts = null, string? template = null,
-        string? translation = null, CancellationToken ct = default)
+        string? translation = null, CancellationToken ct = default, bool withRecording = false)
     {
         var (outlook, gmail) = OwnDrafts(actor);
         if (service == MailServices.Gmail ? !gmail : service != MailServices.Outlook || !outlook)
@@ -130,14 +148,15 @@ public sealed class ExportService(Stores stores, TimeProvider clock, IEmailSende
             gm ? "item.gmail_draft" : "item.outlook_draft", gm ? "gmail_draft.failed" : "outlook_draft.failed", gm ? "gmail" : "microsoft-graph (own sign-in)",
             gm ? "Your Google account has no Gmail mailbox, so the draft could not be made. Use Open a new email instead."
                : "Your Microsoft account has no Outlook mailbox VerbaFlow can reach, so the draft could not be made. Use Open a new email instead.",
-            m => ownDrafts!.CreateAsync(service, mailToken, m, ct));
+            m => ownDrafts!.CreateAsync(service, mailToken, m, ct), withRecording);
     }
 
     private async Task<MailDraft> MailDraftAsync(User actor, Guid id, string format, string? parts, string? template, string? translation, string purpose,
-        string auditType, string failedType, string serviceName, string noMailbox, Func<EmailMessage, Task<MailDraft>> make)
+        string auditType, string failedType, string serviceName, string noMailbox, Func<EmailMessage, Task<MailDraft>> make, bool withRecording = false)
     {
         var (file, record, item) = await CreateAsync(actor, id, format, purpose, ExportParts.Parse(parts), template, translation);
-        var text = $"Please find attached {What(item)} \"{item.Name}\" ({record.Marker.ToLowerInvariant()}).\r\n"
+        var (link, linkLines) = await RecordingLinkAsync(actor, item, withRecording, purpose, 0);
+        var text = $"Please find attached {What(item)} \"{item.Name}\" ({record.Marker.ToLowerInvariant()}).\r\n" + linkLines
             + "\r\nTo confirm the file has not been changed, it can be checked with \"Check an exported file\" in VerbaFlow.\r\n";
         MailDraft draft;
         try
@@ -147,13 +166,14 @@ public sealed class ExportService(Stores stores, TimeProvider clock, IEmailSende
         catch (Exception ex) when (ex is not OperationCanceledException && reporter is not null)
         {
             var failure = await reporter.ReportAsync(purpose, id, ex);
+            if (link is not null) await shares!.ForgetAsync(link.Id);
             await stores.Audit.AppendAsync(actor.Id, Capacity(actor, item), "speak", id, failedType,
                 AuditChain.Details(("kind", ex is NoMailboxException ? "no mailbox" : failure.Kind.ToString()), ("reference", failure.Reference)));
             throw new DomainException(ex is NoMailboxException ? $"{noMailbox} (Reference {failure.Reference})" : failure.UserMessage);
         }
         await stores.Audit.AppendAsync(actor.Id, Capacity(actor, item), "speak", id, auditType,
             AuditChain.Details(("format", record.Format), ("marker", record.Marker), ("sha256", record.Sha256), ("mailService", serviceName),
-                ("mailReference", draft.Reference.Length > 40 ? draft.Reference[..40] + "…" : draft.Reference)));
+                ("mailReference", draft.Reference.Length > 40 ? draft.Reference[..40] + "…" : draft.Reference), ("recordingLink", link?.Id)));
         return draft;
     }
 

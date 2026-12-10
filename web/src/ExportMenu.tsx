@@ -47,11 +47,14 @@ export function ExportMenu({ id, approved, dictate = false, documentType = null,
   // A link in the email lets the people it goes to watch or download the recording without signing in.
   const [withLink, setWithLink] = useState(false);
   const [shares, setShares] = useState<RecordingShares | null>(null);
-  const loadShares = () => api.shares(id).then(setShares).catch(() => setShares(null));
+  const [shareProblem, setShareProblem] = useState('');
+  const loadShares = () => api.shares(id).then(r => { setShares(r); setShareProblem(''); })
+    .catch((e: any) => { setShares(null); setShareProblem(e?.message || 'VerbaFlow could not check this just now.'); });
   useEffect(() => { if (open && panel === 'email' && recording) loadShares(); }, [open, panel, recording, id]); // eslint-disable-line react-hooks/exhaustive-deps
   const link = recording && !!shares && withLink;
   const thing = video ? 'video' : 'recording';
-  const linkTick = recording && shares && <div className="share-link">
+  const linkTick = recording && !shares && shareProblem ? <p className="note share-link" data-testid="share-problem">
+    A link to the {thing} cannot be added here: {shareProblem}</p> : recording && shares && <div className="share-link">
     <label className="check"><input type="checkbox" checked={withLink} onChange={e => setWithLink(e.target.checked)} />{' '}
       Include a link to watch or download the {thing}{` (works for ${shares.days} days)`}</label>
     {withLink && shares.onlyThisComputer && <p className="note warn">VerbaFlow is only running on this computer at the moment, so people you send

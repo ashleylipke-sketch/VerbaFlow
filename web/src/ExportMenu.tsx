@@ -112,6 +112,27 @@ export function ExportMenu({ id, approved, dictate = false, documentType = null,
     if (open && letter) api.letterhead().then(setLetterhead).catch(() => setLetterhead(null));
   }, [open, letter]);
 
+  // The menu never runs past the bottom of the window: it scrolls inside instead.
+  useEffect(() => {
+    if (!open) return;
+    const fit = () => {
+      const panel = box.current?.querySelector<HTMLElement>('.menu-panel');
+      if (!panel) return;
+      const top = box.current!.getBoundingClientRect().bottom + 6;
+      panel.style.setProperty('--menu-room', `${Math.max(240, window.innerHeight - top - 16)}px`);
+    };
+    fit();
+    window.addEventListener('resize', fit); window.addEventListener('scroll', fit, true);
+    return () => { window.removeEventListener('resize', fit); window.removeEventListener('scroll', fit, true); };
+  }, [open]);
+
+  // A result or error appears at the bottom of the menu, which may be scrolled out of sight: bring it into view.
+  useEffect(() => {
+    if (!open) return;
+    const el = box.current?.querySelector('.menu-panel [role="status"], .menu-panel [role="alert"]');
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [open, info, error, mailSent, drafted, check, pending]);
+
   // Close when clicking elsewhere or pressing Escape.
   useEffect(() => {
     if (!open) return;
